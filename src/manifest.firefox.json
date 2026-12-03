@@ -1,0 +1,65 @@
+{
+  "manifest_version": 2,
+  "name": "Discount Sorter",
+  "version": "1.0.0",
+  "description": "Shows the real % off on Amazon search results, wishlists and product pages. Not affiliated with or endorsed by Amazon.",
+  "homepage_url": "https://github.com/Blizzen/discount-sorter",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "96": "icons/icon-96.png",
+    "128": "icons/icon-128.png"
+  },
+  "permissions": ["storage"],
+  "browser_action": {
+    "default_title": "Discount Sorter",
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.amazon.com/*",
+        "https://www.amazon.ca/*",
+        "https://www.amazon.co.uk/*",
+        "https://www.amazon.com.au/*"
+      ],
+      "js": [
+        "lib/core.js",
+        "lib/stores.js",
+        "lib/price.js",
+        "lib/card.js",
+        "lib/order.js",
+        "lib/env.js",
+        "lib/settings.js",
+        "lib/history.js",
+        "lib/badge.js",
+        "lib/popover.js",
+        "pages/search.js",
+        "pages/scan.js",
+        "pages/product.js",
+        "pages/wishlist.js",
+        "main.js"
+      ],
+      "css": ["content.css"],
+      "run_at": "document_start"
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "{fc329f51-cca7-4cb1-b561-8bbc72659242}",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
+    },
+    "gecko_android": {
+      "strict_min_version": "142.0"
+    }
+  }
+}

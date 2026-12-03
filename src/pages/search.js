@@ -1,0 +1,498 @@
+// Search results: badges on each card, the control strip, ordering and filters.
+(function (root) {
+  'use strict';
+  const DS = (root.DS = root.DS || {});
+  const { el, MINUS, DOT } = DS;
+
+  const SLOT_SEL = '.s-main-slot';
+  const PROMO_TEXT =
+    /^(Sponsored|Editorial recommendations|Top rated from our brands|Amazon brands|Brands related to your search|Featured from our brands|Related brands|Shop by brand)\b/i;
+  const PAGER_SEL = '.s-pagination-strip, .s-pagination-container, a.s-pagination-next';
+
+  const state = {
+    store: null,
+    data: new WeakMap(),
+    counter: 0,
+    observer: null,
+    strip: null,
+    controls: {},
+    lastStatus: '',
+    started: false,
+  };
+
+  function isSearchPage(loc) {
+    return /^\/s(?:\/|$)/.test(loc.pathname);
+  }
+
+  function slot() {
+    return document.querySelector(SLOT_SEL);
+  }
+
+  function cardsOf(s) {
+    return [...s.children].filter((c) => c.matches(DS.card.CARD_SEL));
+  }
+
+  function isPromoWidget(node) {
+    if (node.matches(DS.card.CARD_SEL) || node.classList.contains('ds-ui')) return false;
+    if (node.querySelector(PAGER_SEL)) return false;
+    if (node.classList.contains('AdHolder')) return true;
+    const type = node.getAttribute('data-component-type') || '';
+    if (/sponsored|sbv-video|ads?-/i.test(type)) return true;
+    if (node.querySelector(DS.card.SPONSORED_SEL)) return true;
+    for (const h of node.querySelectorAll('h2, h3, .a-carousel-heading, span.a-size-medium-plus')) {
+      if (PROMO_TEXT.test(DS.normalize(h.textContent))) return true;
+    }
+    return false;
+  }
+
+  // Cards
+  function openDetails(button, d) {
+    const store = state.store;
+    const url = d.url ? new URL(d.url, location.origin).href : null;
+    DS.popover.open(button, () => ({
+      title: DS.badge.title(d),
+      body: DS.badge.explanation(d, store, {
+        yearLow: url ? DS.history.loadYearLow(url) : null,
+        historyUrl: url,
+      }),
+    }));
+  }
+
+  function processCard(card, s) {
+    if (!card.dataset.dsOrder) card.dataset.dsOrder = String(state.counter++);
+    const complete = document.readyState !== 'loading' || !!card.nextElementSibling;
+    let entry = state.data.get(card);
+    if (!entry || (!entry.complete && complete)) {
+      entry = { d: DS.card.readSearchCard(card, state.store), complete, compact: null };
+      state.data.set(card, entry);
+    }
+    const row = card.querySelector(':scope .ds-badges');
+    if (!row || entry.compact !== s.compact) {
+      const d = entry.d;
+      DS.badge.placeRow(
+        card,
+        DS.badge.buildRow(d, s, state.store, (b) => openDetails(b, d)),
+      );
+      entry.compact = s.compact;
+    }
+    return entry.d;
+  }
+
+  function markOutside(card, outside) {
+    const row = card.querySelector(':scope .ds-badges');
+    if (!row) return;
+    let note = row.querySelector('.ds-outside');
+    if (outside && !note) {
+      row.append(el('span', { className: 'ds-sr ds-outside' }, 'Outside your filters'));
+    } else if (!outside && note) {
+      note.remove();
+    }
+  }
+
+  // Only the cards in items move, into the slots they held; any other card stays where it is.
+  function reorder(s, items, order) {
+    const children = [...s.children];
+    const moving = new Set(items.map((i) => i.el));
+    const sorted = DS.order.sortItems(items, order).map((i) => i.el);
+    let i = 0;
+    const desired = children.map((c) => (moving.has(c) ? sorted[i++] : c));
+    if (desired.every((c, idx) => c === children[idx])) return;
+    const frag = document.createDocumentFragment();
+    for (const c of desired) frag.append(c);
+    s.append(frag);
+  }
+
+  // Control strip
+  function amazonDiscountLinks() {
+    const out = [];
+    const seen = new Set();
+    for (const a of document.querySelectorAll('#s-refinements a[href], #filters a[href]')) {
+      const text = DS.normalize(a.textContent);
+      const m = text.match(/^(\d{1,2})\s*%\s*off or more$/i);
+      if (!m || seen.has(m[1])) continue;
+      seen.add(m[1]);
+      out.push({ pct: Number(m[1]), text, href: a.href });
+    }
+    return out.sort((a, b) => a.pct - b.pct);
+  }
+
+  /** Amazon's "All Discounts" refinement, offered when the page has no "% off or more" links. */
+  function amazonAllDiscountsLink() {
+    for (const a of document.querySelectorAll('#s-refinements a[href], #filters a[href]')) {
+      if (/^all discounts$/i.test(DS.normalize(a.textContent))) return a.href;
+    }
+    return null;
+  }
+
+  function checkbox(key, label) {
+    const input = el('input', {
+      type: 'checkbox',
+      on: {
+        change: () => {
+          DS.settings.save({ [key]: input.checked });
+          apply();
+        },
+      },
+    });
+    state.controls[key] = input;
+    return el('label', { className: 'ds-check' }, input, ' ', label);
+  }
+
+  function numberInput(key, attrs) {
+    const input = el('input', { type: 'number', inputmode: 'decimal', ...attrs });
+    const commit = () => {
+      DS.settings.save({ [key]: input.value === '' ? 0 : Number(input.value) });
+      apply();
+    };
+    input.addEventListener('change', commit);
+    input.addEventListener('input', DS.debounce(commit, 400));
+    state.controls[key] = input;
+    return input;
+  }
+
+  function buildStrip() {
+    const s = DS.settings.get();
+    const bodyId = DS.uid('strip-body');
+    const moreId = DS.uid('more');
+    const c = state.controls;
+
+    c.order = el(
+      'select',
+      {
+        on: {
+          change: () => {
+            DS.settings.save({ order: c.order.value });
+            apply();
+          },
+        },
+      },
+      el('option', { value: 'amazon' }, "Amazon's order"),
+      el('option', { value: 'pct' }, '% off'),
+      el('option', { value: 'saved' }, `${currencySign()} saved`),
+      el('option', { value: 'price' }, 'Price after coupon'),
+    );
+
+    const minPct = numberInput('minPct', { min: '0', max: '95', step: '5', className: 'ds-num' });
+    const minSaved = numberInput('minSaved', { min: '0', step: '1', className: 'ds-num' });
+
+    c.scan = el(
+      'button',
+      { type: 'button', className: 'ds-button', on: { click: () => DS.scan && DS.scan.start() } },
+      'Add next 3 pages',
+    );
+
+    // Plain links, so choosing one is a deliberate step: nothing leaves the page on focus or
+    // arrow keys.
+    const links = amazonDiscountLinks();
+    let amazonFilter = null;
+    if (links.length) {
+      const labelId = DS.uid('amazon-filter');
+      amazonFilter = el(
+        'span',
+        { className: 'ds-field ds-amazon-filter', role: 'group', 'aria-labelledby': labelId },
+        el('span', { id: labelId }, "Amazon's % off filter:"),
+        links.map((l) => el('a', { href: l.href, className: 'ds-link' }, `${l.pct}% or more`)),
+      );
+    } else {
+      const allDiscounts = amazonAllDiscountsLink();
+      if (allDiscounts) {
+        amazonFilter = el(
+          'a',
+          { href: allDiscounts, className: 'ds-link ds-amazon-filter' },
+          "Amazon's discount filter: All Discounts",
+        );
+      }
+    }
+
+    c.more = el(
+      'button',
+      {
+        type: 'button',
+        className: 'ds-button ds-disclosure',
+        'aria-expanded': String(s.moreOpen),
+        'aria-controls': moreId,
+        on: {
+          click: () => {
+            DS.settings.save({ moreOpen: !DS.settings.get().moreOpen });
+            syncControls();
+          },
+        },
+      },
+      'More filters',
+    );
+
+    c.moreBody = el(
+      'div',
+      { id: moreId, className: 'ds-row ds-more', role: 'group', 'aria-label': 'More filters' },
+      el('label', { className: 'ds-field' }, `Saved at least ${currencySign()}`, minSaved),
+      checkbox('couponsOnly', 'Coupons only'),
+      checkbox('dealsOnly', 'Deals only'),
+      checkbox('dim', 'Dim instead of hide'),
+    );
+
+    c.status = el('p', { className: 'ds-status', role: 'status' });
+    c.back = el(
+      'button',
+      {
+        type: 'button',
+        className: 'ds-link',
+        on: {
+          click: () => {
+            DS.settings.save({ order: 'amazon' });
+            apply();
+            c.order.focus();
+          },
+        },
+      },
+      "Back to Amazon's order",
+    );
+    c.collapse = el('button', {
+      type: 'button',
+      className: 'ds-button ds-collapse',
+      'aria-controls': bodyId,
+      on: {
+        click: () => {
+          DS.settings.save({ collapsed: !DS.settings.get().collapsed });
+          syncControls();
+        },
+      },
+    });
+    c.scanArea = el('div', { className: 'ds-scan-area' });
+    c.tip = el(
+      'div',
+      { className: 'ds-tip', role: 'note' },
+      el(
+        'p',
+        null,
+        'Tip: select a % badge to see how it was worked out, with any coupon and the 1-year low. Your choices here are remembered.',
+      ),
+      el(
+        'button',
+        {
+          type: 'button',
+          className: 'ds-button',
+          on: {
+            click: () => {
+              DS.settings.save({ tipSeen: true });
+              syncControls();
+              c.order.focus();
+            },
+          },
+        },
+        'Got it',
+      ),
+    );
+
+    c.body = el(
+      'div',
+      { id: bodyId, className: 'ds-strip-body' },
+      el(
+        'div',
+        { className: 'ds-row' },
+        el('label', { className: 'ds-field' }, 'Order these results ', c.order),
+        el('label', { className: 'ds-field' }, 'At least ', minPct, '% off'),
+        checkbox('hideSponsored', 'Hide sponsored'),
+        c.scan,
+        amazonFilter,
+        c.more,
+      ),
+      c.moreBody,
+      c.scanArea,
+      c.tip,
+    );
+
+    return el(
+      'section',
+      { className: 'ds-ui ds-strip', 'aria-label': 'Discount Sorter' },
+      el(
+        'div',
+        { className: 'ds-strip-head' },
+        el('span', { className: 'ds-brand' }, 'Discount Sorter'),
+        c.status,
+        c.back,
+        c.collapse,
+      ),
+      c.body,
+    );
+  }
+
+  function currencySign() {
+    return state.store && state.store.currency === 'GBP' ? '£' : '$';
+  }
+
+  function syncControls() {
+    const s = DS.settings.get();
+    const c = state.controls;
+    if (!c.order) return;
+    c.order.value = s.order;
+    if (document.activeElement !== c.minPct) c.minPct.value = s.minPct ? String(s.minPct) : '';
+    if (document.activeElement !== c.minSaved) {
+      c.minSaved.value = s.minSaved ? String(s.minSaved) : '';
+    }
+    for (const key of ['hideSponsored', 'couponsOnly', 'dealsOnly', 'dim']) c[key].checked = s[key];
+    c.moreBody.hidden = !s.moreOpen;
+    c.more.setAttribute('aria-expanded', String(s.moreOpen));
+    c.body.hidden = s.collapsed;
+    c.collapse.setAttribute('aria-expanded', String(!s.collapsed));
+    c.collapse.textContent = s.collapsed ? 'Show controls' : 'Hide controls';
+    c.back.hidden = s.order === 'amazon';
+    c.tip.hidden = s.tipSeen;
+    const scan = DS.scan && DS.scan.state;
+    if (scan && !scan.running && scan.href && scan.href !== location.href) {
+      // Amazon showed new results in place: the next scan starts from them.
+      c.scan.disabled = false;
+      c.scanArea.textContent = '';
+    }
+  }
+
+  function placeStrip(s) {
+    if (state.strip && state.strip.isConnected) return;
+    if (!state.strip) state.strip = buildStrip();
+    const bar = document.querySelector('[data-component-type="s-result-info-bar"]');
+    if (bar && bar.parentElement) bar.after(state.strip);
+    else s.before(state.strip);
+  }
+
+  function statusText(items, s) {
+    const sum = DS.order.summarize(items, s);
+    if (!sum.total) return 'No results to sort on this page yet.';
+    if (!sum.readable) return 'Could not read the prices on this page.';
+    const scanned = items.some((i) => i.el.dataset.dsPage);
+    const parts = [`${sum.total} results ${scanned ? 'loaded' : 'on this page'}`];
+    if (s.hideSponsored) parts.push(`${sum.sponsored} sponsored hidden`);
+    if (DS.order.filtersActive(s)) {
+      parts.push(`${sum.filtered} ${s.dim ? 'dimmed' : 'hidden'} by filters`);
+    }
+    if (sum.best > 0) parts.push(`best deal ${MINUS}${sum.best}%`);
+    return parts.join(` ${DOT} `);
+  }
+
+  function setStatus(text) {
+    if (text === state.lastStatus) return;
+    state.lastStatus = text;
+    state.controls.status.textContent = text;
+  }
+
+  // Remove everything this extension added, for when it is switched off.
+  function cleanup() {
+    if (state.strip) state.strip.remove();
+    for (const n of document.querySelectorAll('.ds-badges')) n.remove();
+    for (const n of document.querySelectorAll('.ds-hidden, .ds-dimmed')) {
+      n.classList.remove('ds-hidden', 'ds-dimmed');
+    }
+    const s = slot();
+    if (s) {
+      const items = cardsOf(s).map((c) => ({ el: c, index: Number(c.dataset.dsOrder || 0) }));
+      reorder(s, items, 'amazon');
+    }
+    DS.popover.close(false);
+  }
+
+  function apply() {
+    const s = slot();
+    if (!s) {
+      if (DS.settings.get().enabled) resume();
+      return;
+    }
+    pause();
+    // While switched off, the page is not watched at all; switching on calls apply() again.
+    let watch = false;
+    try {
+      const settings = DS.settings.get();
+      if (!settings.enabled) {
+        cleanup();
+        return;
+      }
+      watch = true;
+      placeStrip(s);
+      syncControls();
+      const items = [];
+      for (const card of cardsOf(s)) {
+        const d = DS.safely(() => processCard(card, settings), null);
+        if (d) items.push({ el: card, data: d, index: Number(card.dataset.dsOrder) });
+      }
+      for (const item of items) {
+        const v = DS.order.verdict(item.data, settings);
+        const hide = v === 'sponsored' || (v === 'filtered' && !settings.dim);
+        item.el.classList.toggle('ds-hidden', hide);
+        item.el.classList.toggle('ds-dimmed', v === 'filtered' && settings.dim);
+        markOutside(item.el, v === 'filtered' && settings.dim);
+      }
+      for (const child of s.children) {
+        if (child.matches(DS.card.CARD_SEL)) continue;
+        child.classList.toggle('ds-hidden', settings.hideSponsored && isPromoWidget(child));
+      }
+      reorder(s, items, settings.order);
+      setStatus(statusText(items, settings));
+    } finally {
+      if (watch) resume();
+    }
+  }
+
+  // Watching for Amazon's own re-renders
+  const schedule = DS.debounce(() => DS.safely(apply), 120);
+
+  function relevant(node) {
+    if (node.nodeType !== 1 || node.classList.contains('ds-ui')) return false;
+    return (
+      node.matches(DS.card.CARD_SEL) ||
+      node.matches(SLOT_SEL) ||
+      !!node.querySelector(SLOT_SEL + ',' + DS.card.CARD_SEL)
+    );
+  }
+
+  function onMutations(records) {
+    if (state.strip && !state.strip.isConnected && slot()) {
+      schedule();
+      return;
+    }
+    for (const r of records) {
+      for (const n of r.addedNodes) {
+        if (relevant(n)) {
+          schedule();
+          return;
+        }
+      }
+    }
+  }
+
+  function pause() {
+    if (state.observer) state.observer.disconnect();
+  }
+
+  function resume() {
+    if (state.observer) {
+      state.observer.observe(document.documentElement, { childList: true, subtree: true });
+    }
+  }
+
+  function start(store) {
+    if (state.started) return;
+    state.started = true;
+    state.store = store;
+    state.observer = new MutationObserver(onMutations);
+    if (DS.settings.get().enabled) resume();
+    DS.settings.onChange(() => {
+      if (state.strip) syncControls();
+      apply();
+    });
+    apply();
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => DS.safely(apply), { once: true });
+    }
+  }
+
+  DS.search = {
+    isSearchPage,
+    start,
+    apply,
+    slot,
+    cardsOf,
+    isPromoWidget,
+    reorder,
+    PAGER_SEL,
+    controls: () => state.controls,
+    setStatus,
+    state,
+  };
+})(globalThis);

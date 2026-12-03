@@ -1,0 +1,152 @@
+:root {
+  color-scheme: light;
+}
+
+body {
+  width: 320px;
+  margin: 0;
+  padding: 12px 14px;
+  background: #ffffff;
+  color: #0f1111;
+  font:
+    14px/1.45 system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    'Helvetica Neue',
+    Arial,
+    sans-serif;
+}
+
+header {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+h1 {
+  margin: 0;
+  color: #12706a;
+  font-size: 17px;
+}
+
+label {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 6px 0;
+}
+
+.switch {
+  padding: 8px;
+  border: 1px solid #b8c0c0;
+  border-radius: 8px;
+  background: #f5f8f8;
+  font-weight: 600;
+}
+
+input[type='checkbox'] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: #12706a;
+}
+
+fieldset {
+  margin: 12px 0;
+  padding: 8px 10px 10px;
+  border: 1px solid #b8c0c0;
+  border-radius: 8px;
+}
+
+fieldset:disabled {
+  color: #5f6666;
+}
+
+legend {
+  padding: 0 4px;
+  font-weight: 700;
+}
+
+.field {
+  flex-direction: column;
+  gap: 2px;
+}
+
+select,
+button {
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 1px solid #4f5757;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #0f1111;
+  font: inherit;
+}
+
+button {
+  margin-top: 6px;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #eaf1f1;
+}
+
+.hint {
+  margin: -2px 0 6px 24px;
+  color: #4a5050;
+  font-size: 13px;
+}
+
+#saved {
+  margin-left: 0;
+  min-height: 1.4em;
+}
+
+details {
+  margin: 8px 0;
+}
+
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+details ul {
+  margin: 6px 0;
+  padding-left: 18px;
+}
+
+details li {
+  margin-bottom: 4px;
+}
+
+footer {
+  padding-top: 8px;
+  border-top: 1px solid #b8c0c0;
+  font-size: 13px;
+}
+
+footer p {
+  margin: 6px 0 0;
+  color: #4a5050;
+}
+
+a {
+  color: #0b5f8a;
+}
+
+:focus-visible {
+  outline: 2px solid #1a5fb4;
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  .switch,
+  fieldset {
+    border: 1px solid CanvasText;
+  }
+}

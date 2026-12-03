@@ -1,0 +1,494 @@
+/* Discount Sorter styles. Every class starts with ds- so nothing touches Amazon's own. */
+
+.ds-ui {
+  --ds-text: #0f1111;
+  --ds-muted: #4a5050;
+  --ds-line: #b8c0c0;
+  --ds-panel: #f5f8f8;
+  --ds-teal: #12706a;
+  --ds-focus: #1a5fb4;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    'Helvetica Neue',
+    Arial,
+    sans-serif;
+  color: var(--ds-text);
+  box-sizing: border-box;
+}
+
+.ds-ui *,
+.ds-ui *::before,
+.ds-ui *::after {
+  box-sizing: inherit;
+}
+
+.ds-hidden {
+  display: none !important;
+}
+
+.ds-dimmed {
+  opacity: 0.45;
+}
+
+.ds-dimmed:focus-within,
+.ds-dimmed:hover {
+  opacity: 1;
+}
+
+.ds-sr {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  overflow: hidden !important;
+  clip: rect(0 0 0 0) !important;
+  white-space: nowrap !important;
+}
+
+/* Badge row on result cards */
+
+.ds-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  margin: 4px 0;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.ds-badge,
+.ds-chip {
+  display: inline-block;
+  padding: 1px 7px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font: inherit;
+  white-space: nowrap;
+}
+
+.ds-badge {
+  cursor: pointer;
+  font-weight: 600;
+  margin: 0;
+}
+
+.ds-badge:focus-visible,
+.ds-ui button:focus-visible,
+.ds-ui a:focus-visible,
+.ds-ui select:focus-visible,
+.ds-ui input:focus-visible,
+.ds-pop:focus-visible {
+  outline: 2px solid var(--ds-focus);
+  outline-offset: 2px;
+}
+
+/* One teal that darkens as the discount grows. */
+.ds-l0 {
+  background: #f0f7f6;
+  color: #164c47;
+  border-color: #6fa9a2;
+}
+.ds-l1 {
+  background: #e2f3f1;
+  color: #0e4843;
+  border-color: #5aa39b;
+}
+.ds-l2 {
+  background: #c2e6e1;
+  color: #093e39;
+  border-color: #3f968c;
+}
+.ds-l3 {
+  background: #187a71;
+  color: #ffffff;
+  border-color: #187a71;
+}
+.ds-l4 {
+  background: #0f625b;
+  color: #ffffff;
+  border-color: #0f625b;
+}
+.ds-l5 {
+  background: #084842;
+  color: #ffffff;
+  border-color: #084842;
+}
+
+.ds-none {
+  background: transparent;
+  color: var(--ds-muted);
+  border-color: transparent;
+  font-weight: 400;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+
+.ds-coupon {
+  background: #ffffff;
+  color: #154d91;
+  border-color: #1d5fae;
+}
+
+.ds-history {
+  background: #fff8ec;
+  color: #713a00;
+  border-color: #a85a00;
+}
+
+.ds-prime {
+  background: #ffffff;
+  color: #2f3434;
+  border-color: #5b6363;
+}
+
+.ds-low30 {
+  background: #ffffff;
+  color: #0b4a44;
+  border-color: #187a71;
+}
+
+.ds-deal {
+  background: #ffffff;
+  color: #2f3434;
+  border-color: #7a8282;
+  border-style: dashed;
+}
+
+/* Page scan tags */
+
+.ds-page-tag {
+  display: inline-block;
+  margin: 2px 0;
+  padding: 0 5px;
+  border: 1px solid #5b6363;
+  border-radius: 3px;
+  background: #ffffff;
+  color: #2f3434;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* Control strip */
+
+.ds-strip {
+  margin: 8px 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--ds-line);
+  border-radius: 8px;
+  background: var(--ds-panel);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.ds-strip-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+}
+
+.ds-brand {
+  font-weight: 700;
+  color: var(--ds-teal);
+}
+
+.ds-status {
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--ds-muted);
+}
+
+.ds-strip-body {
+  margin-top: 8px;
+}
+
+.ds-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+
+.ds-more {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ds-line);
+}
+
+.ds-field,
+.ds-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  font-weight: 400;
+  color: var(--ds-text);
+}
+
+.ds-amazon-filter {
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.ds-ui select,
+.ds-ui input[type='number'] {
+  min-height: 28px;
+  padding: 2px 6px;
+  border: 1px solid #6c7474;
+  border-radius: 6px;
+  background: #ffffff;
+  color: var(--ds-text);
+  font: inherit;
+}
+
+.ds-ui input[type='number'] {
+  width: 4.5em;
+}
+
+.ds-ui input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--ds-teal);
+}
+
+.ds-button {
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 1px solid #4f5757;
+  border-radius: 6px;
+  background: #ffffff;
+  color: var(--ds-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ds-button:hover {
+  background: #eaf1f1;
+}
+
+.ds-button:disabled {
+  color: #5f6666;
+  border-color: #9aa2a2;
+  cursor: default;
+}
+
+.ds-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #0b5f8a;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.ds-disclosure::after {
+  content: ' +';
+}
+
+.ds-disclosure[aria-expanded='true']::after {
+  content: ' \2212';
+}
+
+.ds-scan-area:empty {
+  display: none;
+}
+
+.ds-scan-area {
+  margin-top: 8px;
+}
+
+.ds-scan-area p {
+  margin: 0 0 4px;
+}
+
+.ds-progress {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.ds-tip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-left: 4px solid var(--ds-teal);
+  background: #ffffff;
+}
+
+.ds-tip p {
+  margin: 0;
+}
+
+.ds-ui [hidden] {
+  display: none !important;
+}
+
+/* Pop-up */
+
+.ds-pop {
+  position: absolute;
+  z-index: 2147483000;
+  max-width: calc(100vw - 16px);
+  padding: 10px 12px 12px;
+  border: 1px solid #6c7474;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.2);
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: left;
+}
+
+.ds-pop-head {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.ds-pop h2 {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ds-text);
+}
+
+.ds-pop-close {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--ds-text);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ds-pop-close:hover {
+  border-color: #6c7474;
+}
+
+.ds-pop p,
+.ds-card-body p {
+  margin: 0 0 6px;
+}
+
+.ds-math {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: start;
+  gap: 2px 16px;
+  margin: 0 0 8px;
+}
+
+.ds-math dt {
+  font-weight: 400;
+  color: var(--ds-muted);
+}
+
+.ds-math dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.ds-caution {
+  padding-left: 8px;
+  border-left: 3px solid #a85a00;
+}
+
+.ds-ui a {
+  color: #0b5f8a;
+}
+
+/* Product page card */
+
+.ds-card {
+  margin: 8px 0;
+  border: 1px solid var(--ds-line);
+  border-radius: 8px;
+  background: var(--ds-panel);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.ds-card-toggle {
+  display: flex;
+  width: 100%;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ds-text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ds-card-toggle::before {
+  content: '+';
+  display: inline-block;
+  width: 1em;
+  color: var(--ds-teal);
+  font-weight: 700;
+}
+
+.ds-card-toggle[aria-expanded='true']::before {
+  content: '\2212';
+}
+
+.ds-card-body {
+  padding: 0 12px 10px;
+}
+
+/* Wishlist strip */
+
+.ds-wishlist-strip {
+  margin: 8px 0 12px;
+}
+
+/* Windows high contrast and other forced colors */
+
+@media (forced-colors: active) {
+  .ds-badge,
+  .ds-chip,
+  .ds-page-tag,
+  .ds-strip,
+  .ds-card,
+  .ds-pop {
+    border: 1px solid CanvasText;
+  }
+  .ds-badge {
+    color: ButtonText;
+    background: ButtonFace;
+  }
+  .ds-dimmed {
+    opacity: 1;
+  }
+}
+
+.ds-card-heading {
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+}
+
+.ds-card-summary {
+  font-weight: 400;
+  color: var(--ds-muted);
+}

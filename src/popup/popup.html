@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light" />
+    <title>Discount Sorter</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <img src="../icons/icon-32.png" width="24" height="24" alt="" />
+      <h1>Discount Sorter</h1>
+    </header>
+
+    <main>
+      <label class="switch">
+        <input type="checkbox" id="enabled" />
+        <span>Show badges and controls on Amazon</span>
+      </label>
+
+      <fieldset id="defaults">
+        <legend>Defaults</legend>
+        <label class="field">
+          <span>Order search results by</span>
+          <select id="order">
+            <option value="amazon">Amazon's order</option>
+            <option value="pct">% off</option>
+            <option value="saved">Amount saved</option>
+            <option value="price">Price after coupon</option>
+          </select>
+        </label>
+        <label class="check"
+          ><input type="checkbox" id="hideSponsored" /> Hide sponsored results</label
+        >
+        <label class="check"
+          ><input type="checkbox" id="dim" /> Dim filtered results instead of hiding them</label
+        >
+        <label class="check">
+          <input type="checkbox" id="compact" aria-describedby="compact-hint" /> Compact badges
+        </label>
+        <p class="hint" id="compact-hint">Shows "&minus;33%" instead of "&minus;33% vs Typical".</p>
+        <button type="button" id="reset">Reset to first-run settings</button>
+        <p class="hint" id="saved" role="status"></p>
+      </fieldset>
+
+      <details>
+        <summary>Help</summary>
+        <ul>
+          <li>
+            Each search result shows its discount and the price it is measured against: List,
+            Typical, Was or the 30-day low.
+          </li>
+          <li>
+            Select a badge to see how the number was worked out, the coupon math and the 1-year low.
+          </li>
+          <li>
+            Use the strip above the results to order them by discount, filter them, or add the next
+            3 pages. Only the results already on the page are ordered; Amazon's own "Sort by" runs a
+            new search.
+          </li>
+          <li>
+            On a product page, open "Explain this price" under the price. On a wishlist, use the
+            strip above the list.
+          </li>
+          <li>
+            Settings are kept in your browser and synced with your browser account. Nothing is sent
+            anywhere else.
+          </li>
+        </ul>
+      </details>
+    </main>
+
+    <footer>
+      <a
+        id="report"
+        href="https://github.com/Blizzen/discount-sorter/issues"
+        target="_blank"
+        rel="noopener noreferrer"
+        >Report a problem</a
+      >
+      <p>Not affiliated with or endorsed by Amazon. <span id="version"></span></p>
+    </footer>
+
+    <script src="../lib/core.js"></script>
+    <script src="../lib/env.js"></script>
+    <script src="../lib/settings.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>

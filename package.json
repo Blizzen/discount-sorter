@@ -1,0 +1,40 @@
+{
+  "name": "discount-sorter",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shows the real % off on Amazon search results, wishlists and product pages.",
+  "license": "MIT",
+  "author": "Blizzen",
+  "homepage": "https://github.com/Blizzen/discount-sorter",
+  "bugs": {
+    "url": "https://github.com/Blizzen/discount-sorter/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Blizzen/discount-sorter.git"
+  },
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "lint": "eslint . && prettier --check . && node scripts/check-text.js",
+    "lint:ext": "node scripts/package.js && web-ext lint --source-dir dist/firefox",
+    "test": "node --test \"test/unit/*.test.js\"",
+    "test:e2e": "node scripts/package.js && playwright test",
+    "package": "node scripts/package.js",
+    "userscript": "node scripts/build-userscript.js",
+    "format": "prettier --write .",
+    "check": "npm run lint && npm run lint:ext && npm test && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.2",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "jsdom": "^31.0.1",
+    "prettier": "^3.10.2",
+    "web-ext": "^10.9.0"
+  }
+}

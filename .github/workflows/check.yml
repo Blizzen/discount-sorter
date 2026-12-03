@@ -1,0 +1,29 @@
+name: Check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium firefox
+      - name: Prettier, ESLint and text check
+        run: npm run lint
+      - name: web-ext lint
+        run: npm run lint:ext
+      - name: Unit tests
+        run: npm test
+      - name: Browser tests
+        run: npm run test:e2e
