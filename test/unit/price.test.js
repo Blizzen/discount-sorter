@@ -195,3 +195,28 @@ test('level darkens as the discount grows', () => {
     [0, 1, 2, 3, 4, 5, 5],
   );
 });
+
+test('parseAmount reads thousands split by a space, as in "1 299,99 $"', () => {
+  assert.equal(P.parseAmount('1\u00a0299,99 $'), 1299.99);
+  assert.equal(P.parseAmount('1\u202f299,99 $'), 1299.99);
+  assert.equal(P.parseAmount('12 345,00 $'), 12345);
+  // A space alone does not join numbers that are not groups of three.
+  assert.equal(P.parseAmount('5 10'), 5);
+  assert.equal(P.parseAmount('19.99 299 sold'), 19.99);
+});
+
+test('the price after a coupon rounds half a cent up, whatever the float noise', () => {
+  // 10.5 * 0.95 is 9.975, but 9.975 * 100 is 997.4999999999999 in floating point.
+  assert.equal(P.priceAfterCoupon(10.5, { kind: 'pct', value: 5 }), 9.98);
+  assert.equal(P.priceAfterCoupon(5.5, { kind: 'pct', value: 5 }), 5.23);
+  for (let cents = 1; cents <= 20000; cents++) {
+    for (const pct of [5, 10, 15, 20, 25, 30, 50]) {
+      const exact = cents * (100 - pct); // in hundredths of a cent
+      const expected = Math.floor((exact + 50) / 100) / 100;
+      const after = P.priceAfterCoupon(cents / 100, { kind: 'pct', value: pct });
+      if (expected > 0 && expected < cents / 100) {
+        assert.equal(after, expected, `${cents / 100} less ${pct}%`);
+      }
+    }
+  }
+});
