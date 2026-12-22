@@ -134,9 +134,10 @@
 
   /** 'captcha', 'signin' or null. */
   function blockedReason(doc, url) {
-    const u = String(url || '');
-    if (/\/errors\/validateCaptcha|captcha|\/checkpoint\//i.test(u)) return 'captcha';
-    if (/\/ap\/(?:signin|mfa)|\/ax\/claim/i.test(u)) return 'signin';
+    // Only the path counts: the search words can hold "captcha" too.
+    const path = url ? new URL(url, location.href).pathname : '';
+    if (/\/validateCaptcha|\/captcha(?:\/|$)|\/checkpoint\//i.test(path)) return 'captcha';
+    if (/\/ap\/(?:signin|mfa)|\/ax\/claim/i.test(path)) return 'signin';
     if (doc.querySelector(CHECK_SEL)) return 'captcha';
     if (doc.querySelector('form[name="signIn"], #ap_email, #ap_password')) return 'signin';
     return null;
