@@ -51,11 +51,20 @@
     return { url: withPage(baseUrl, currentPage + 1), page: currentPage + 1 };
   }
 
+  /** The address that says which search this is. */
+  function here() {
+    return location.href.split('#')[0];
+  }
+
+  /**
+   * The products on this page so far: true once a normal result is there, false while there is
+   * only a sponsored copy. That one may be hidden, so it must not keep the normal result out.
+   */
   function seenAsins() {
-    const seen = new Set();
+    const seen = new Map();
     for (const c of document.querySelectorAll(DS.card.CARD_SEL)) {
       const asin = c.getAttribute('data-asin');
-      if (asin) seen.add(asin);
+      if (asin) seen.set(asin, seen.get(asin) || !DS.search.isSponsored(c));
     }
     return seen;
   }
@@ -71,6 +80,13 @@
     }
     card.removeAttribute('data-ds-order');
     card.dataset.dsPage = String(page);
+    addTag(card);
+  }
+
+  /** Shows which page an added card came from. */
+  function addTag(card) {
+    const page = card.dataset.dsPage;
+    if (!page || card.querySelector('.ds-page-tag')) return;
     card.prepend(
       el(
         'span',
@@ -180,8 +196,8 @@
     if (state.running) return;
     const slot = DS.search.slot();
     if (!slot) return;
-    if (state.href !== location.href) {
-      state.href = location.href;
+    if (state.href !== here()) {
+      state.href = here();
       state.added = [];
       state.loaded = 0;
       const page = pageOf(location.href, 1);
@@ -204,11 +220,21 @@
     try {
       while (!capped() && state.next) {
         if (requests > 0) await DS.sleep(1000 + Math.random() * 2000, signal);
+        if (here() !== state.href) {
+          reason = 'moved';
+          break;
+        }
         const { url, page } = state.next;
         const cancel = progress(page);
         if (requests === 0) cancel.focus();
         requests += 1;
         const res = await DS.env.fetchSameOrigin(url, { signal });
+        signal.throwIfAborted();
+        if (here() !== state.href) {
+          // Amazon shows another search in place now; these results do not belong to it.
+          reason = 'moved';
+          break;
+        }
         const doc = DS.env.parseHtml(res.text);
         const blocked = DS.history.blockedReason(doc, res.url);
         if (blocked) {
@@ -231,8 +257,10 @@
         let count = 0;
         for (const card of found) {
           const asin = card.getAttribute('data-asin');
-          if (!asin || seen.has(asin)) continue;
-          seen.add(asin);
+          if (!asin || seen.get(asin)) continue;
+          const sponsored = DS.card.isSponsored(card);
+          if (sponsored && seen.has(asin)) continue;
+          seen.set(asin, !sponsored);
           const node = document.importNode(card, true);
           prepareCard(node, page);
           target.insertBefore(node, before);
@@ -255,5 +283,5 @@
     finish(reason);
   }
 
-  DS.scan = { start, cancel: cancelScan, nextAfter, prepareCard, state };
+  DS.scan = { start, cancel: cancelScan, nextAfter, prepareCard, addTag, here, state };
 })(globalThis);

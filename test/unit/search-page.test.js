@@ -100,6 +100,109 @@ test('cards added by the scan lose inline handlers and javascript: addresses', (
   assert.equal(card.dataset.dsPage, '2');
 });
 
+test("in Amazon's order, a result that Amazon redraws or inserts stays where Amazon put it", async () => {
+  const before = asins();
+  const card = slot().querySelector('[data-asin="B0TEST0002"]');
+  card.replaceWith(
+    fragment(
+      m.searchCard({ asin: 'B0TEST0002', price: 45, ref: { label: 'Typical:', amount: 60 } }),
+    ),
+  );
+  slot()
+    .querySelector('[data-asin="B0TEST0003"]')
+    .before(fragment(m.searchCard({ asin: 'B0TESTNEW1', price: 5 })));
+  await wait(250);
+  assert.ok(slot().querySelector('[data-asin="B0TEST0002"] .ds-badges'));
+  const expected = [...before];
+  expected.splice(expected.indexOf('B0TEST0003'), 0, 'B0TESTNEW1');
+  assert.deepEqual(asins(), expected);
+  // Sorting and going back keeps that order too.
+  await DS.settings.save({ order: 'price' });
+  DS.search.apply();
+  assert.notDeepEqual(asins(), expected);
+  await DS.settings.save({ order: 'amazon' });
+  DS.search.apply();
+  assert.deepEqual(asins(), expected);
+});
+
+test("while sorted, a redrawn result keeps its place in Amazon's order", async () => {
+  const before = asins();
+  await DS.settings.save({ order: 'price' });
+  DS.search.apply();
+  slot()
+    .querySelector('[data-asin="B0TEST0002"]')
+    .replaceWith(
+      fragment(
+        m.searchCard({ asin: 'B0TEST0002', price: 44, ref: { label: 'Typical:', amount: 60 } }),
+      ),
+    );
+  await wait(250);
+  await DS.settings.save({ order: 'amazon' });
+  DS.search.apply();
+  assert.deepEqual(asins(), before);
+});
+
+test('a price that Amazon changes inside a card is read again', async () => {
+  const card = slot().querySelector('[data-asin="B0TEST0003"]');
+  assert.equal(card.querySelector('.ds-badge').textContent, `${DS.MINUS}50% vs Typical`);
+  // Another color was picked: Amazon redraws the inside of the card.
+  const fresh = fragment(
+    m.searchCard({ asin: 'B0TEST0003', price: 45, ref: { label: 'Typical:', amount: 60 } }),
+  );
+  card
+    .querySelector('[data-cy="price-recipe"]')
+    .replaceWith(fresh.querySelector('[data-cy="price-recipe"]'));
+  await wait(250);
+  assert.equal(card.querySelectorAll('.ds-badges').length, 1);
+  assert.equal(card.querySelector('.ds-badge').textContent, `${DS.MINUS}25% vs Typical`);
+  // The whole inside is replaced, badge included.
+  card.replaceChildren(
+    ...fragment(
+      m.searchCard({ asin: 'B0TEST0003', price: 30, ref: { label: 'Typical:', amount: 60 } }),
+    ).childNodes,
+  );
+  await wait(250);
+  assert.equal(card.querySelector('.ds-badge').textContent, `${DS.MINUS}50% vs Typical`);
+});
+
+test('a change inside a card that keeps its price leaves the badge alone', async () => {
+  const card = slot().querySelector('[data-asin="B0TEST0003"]');
+  const badge = card.querySelector('.ds-badge');
+  badge.focus();
+  card.firstElementChild.append(fragment('<div>In stock</div>'));
+  await wait(250);
+  assert.equal(card.querySelector('.ds-badge'), badge);
+  assert.equal(globalThis.document.activeElement, badge);
+});
+
+test('a number box shows the number in use, not one outside its range', async () => {
+  const input = DS.search.controls().minPct;
+  input.focus();
+  input.value = '200';
+  input.dispatchEvent(new globalThis.Event('change'));
+  assert.equal(DS.settings.get().minPct, 95);
+  assert.equal(input.value, '95');
+  input.value = '0';
+  input.dispatchEvent(new globalThis.Event('change'));
+  assert.equal(input.value, '');
+  input.blur();
+});
+
+test('a price that changed while switched off is read again when switched on', async () => {
+  await DS.settings.save({ enabled: false });
+  DS.search.apply();
+  const card = slot().querySelector('[data-asin="B0TEST0003"]');
+  const fresh = m.searchCard({
+    asin: 'B0TEST0003',
+    price: 54,
+    ref: { label: 'Typical:', amount: 60 },
+  });
+  card.replaceChildren(...fragment(fresh).childNodes);
+  await DS.settings.save({ enabled: true });
+  DS.search.apply();
+  assert.equal(card.querySelector('.ds-badge').textContent, `${DS.MINUS}10% vs Typical`);
+});
+
 test('while switched off, page changes are not watched; switching on watches again', async () => {
   await DS.settings.save({ enabled: false });
   DS.search.apply();

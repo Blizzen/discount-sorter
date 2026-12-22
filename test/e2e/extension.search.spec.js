@@ -174,6 +174,34 @@ test('Amazon reloading the results gets badges and the order applied again', asy
   expect(first).toBe('B0TEST0003');
 });
 
+test('one card that Amazon redraws keeps its place, and focus elsewhere is not lost', async () => {
+  const order = () =>
+    page
+      .locator('.s-main-slot > [data-component-type="s-search-result"]')
+      .evaluateAll((n) => n.map((c) => c.dataset.asin));
+  const redraw = (asin) =>
+    page.evaluate((id) => {
+      const card = document.querySelector(`.s-main-slot > [data-asin="${id}"]`);
+      const copy = card.cloneNode(true);
+      copy.querySelectorAll('.ds-badges').forEach((n) => n.remove());
+      copy.removeAttribute('data-ds-order');
+      card.replaceWith(copy);
+    }, asin);
+  const before = await order();
+  await redraw('B0TEST0002');
+  await expect(items('B0TEST0002')).toHaveText([`${M}33% vs Typical`]);
+  expect(await order()).toEqual(before);
+
+  await page.getByLabel('Order these results').selectOption('pct');
+  const badge = row('B0TEST0003').locator('.ds-badge');
+  await badge.focus();
+  await redraw('B0TEST0002');
+  await expect(items('B0TEST0002')).toHaveText([`${M}33% vs Typical`]);
+  await expect(badge).toBeFocused();
+  await page.getByLabel('Order these results').selectOption('amazon');
+  expect(await order()).toEqual(before);
+});
+
 test("Amazon's own % off filter is offered as plain links", async () => {
   const group = page.getByRole('group', { name: "Amazon's % off filter:" });
   await expect(group.getByRole('link')).toHaveText(['10% or more', '25% or more', '50% or more']);
