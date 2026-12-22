@@ -25,14 +25,14 @@
     return `${MINUS}${d.pct}% vs ${DS.price.REF_WORDS[d.ref.kind]}`;
   }
 
-  function buildCard(d) {
-    const store = state.store;
-    const bodyId = DS.uid('card-body');
+  /**
+   * Written each time the card is opened: Amazon can add its price history long after the price,
+   * and looking for it means reading the whole page.
+   */
+  function fillBody(body, d) {
     const yearLow = DS.history.parseYearLow(document);
-    const body = el(
-      'div',
-      { id: bodyId, className: 'ds-card-body' },
-      DS.badge.explanation(d, store, {
+    body.replaceChildren(
+      ...DS.badge.explanation(d, state.store, {
         yearLow: yearLow ? { status: 'found', amount: yearLow } : { status: 'none' },
       }),
     );
@@ -60,6 +60,12 @@
         ),
       );
     }
+  }
+
+  function buildCard(d) {
+    const bodyId = DS.uid('card-body');
+    const body = el('div', { id: bodyId, className: 'ds-card-body' });
+    if (state.expanded) fillBody(body, d);
     body.hidden = !state.expanded;
     const toggle = el(
       'button',
@@ -71,6 +77,7 @@
         on: {
           click: () => {
             state.expanded = !state.expanded;
+            if (state.expanded) fillBody(body, d);
             toggle.setAttribute('aria-expanded', String(state.expanded));
             body.hidden = !state.expanded;
           },
@@ -102,8 +109,9 @@
     }
     const key = JSON.stringify([
       d.price,
-      d.ref && d.ref.amount,
+      d.ref && [d.ref.kind, d.ref.amount],
       d.couponPrice,
+      d.coupon,
       d.primeOnly,
       d.low30,
       d.deal,
