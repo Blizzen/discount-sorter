@@ -141,6 +141,8 @@
   function isSponsored(card) {
     if (card.classList.contains('AdHolder')) return true;
     if (card.querySelector(SPONSORED_SEL)) return true;
+    // Most cards are not sponsored; this spares them the look at every element below.
+    if (!/sponsored/i.test(card.textContent)) return false;
     for (const el of card.querySelectorAll('span, div, a')) {
       if (el.childElementCount === 0 && /^sponsored$/i.test(DS.normalize(el.textContent))) {
         return true;
@@ -266,6 +268,18 @@
     return { pct: Number(m[1]), was: P().parseAmount(m[2]) };
   }
 
+  /** The product of a result card or wishlist item, or null. */
+  function asinOf(node) {
+    const own = node.getAttribute('data-asin');
+    if (own) return own;
+    const params = node.getAttribute('data-reposition-action-params') || '';
+    const link = node.querySelector('a[href*="/dp/"]');
+    const m =
+      params.match(/ASIN:([A-Z0-9]{10})/) ||
+      (link && link.getAttribute('href').match(/\/dp\/([A-Z0-9]{10})/));
+    return m ? m[1] : null;
+  }
+
   function readWishlistItem(li, store) {
     const priceBox = li.querySelector('[id^="itemPrice_"]') || li;
     const now = currentPrice(priceBox) || currentPrice(li);
@@ -275,13 +289,8 @@
       if (Number.isFinite(attr) && attr > 0) price = attr;
     }
     const text = DS.visibleText(li);
-    let asin = null;
-    const params = li.getAttribute('data-reposition-action-params') || '';
-    const am = params.match(/ASIN:([A-Z0-9]{10})/);
-    if (am) asin = am[1];
+    const asin = asinOf(li);
     const link = li.querySelector('a[href*="/dp/"]');
-    if (!asin && link)
-      asin = (link.getAttribute('href').match(/\/dp\/([A-Z0-9]{10})/) || [])[1] || null;
     const facts = {
       asin,
       title: link ? DS.normalize(link.getAttribute('title') || link.textContent) : '',
@@ -310,6 +319,7 @@
   }
 
   DS.card = {
+    asinOf,
     readProduct,
     productPriceBlock,
     readWishlistItem,

@@ -45,6 +45,34 @@
     });
   }
 
+  /**
+   * Remembers where the page itself put each card, in data-ds-order. As long as the list still
+   * is in the page's own order (sorted is false), the page decides, so a card it redraws, inserts
+   * or lets the user drag stays there. While the list is sorted, a card that replaces one of the
+   * same product takes its number, and any other new card comes last.
+   * last: the items of the previous pass, { data: { asin }, el, index }.
+   */
+  function number(cards, sorted, last) {
+    if (!sorted) {
+      cards.forEach((c, i) => (c.dataset.dsOrder = String(i)));
+      return;
+    }
+    const fresh = cards.filter((c) => !c.dataset.dsOrder);
+    if (!fresh.length) return;
+    const gone = new Map();
+    for (const item of last) {
+      if (item.data.asin && !item.el.isConnected) gone.set(item.data.asin, item.index);
+    }
+    let next = Math.max(-1, ...cards.map((c) => Number(c.dataset.dsOrder || -1))) + 1;
+    for (const index of gone.values()) next = Math.max(next, index + 1);
+    for (const c of fresh) {
+      const asin = DS.card.asinOf(c);
+      const index = gone.has(asin) ? gone.get(asin) : next++;
+      gone.delete(asin);
+      c.dataset.dsOrder = String(index);
+    }
+  }
+
   /** Counts for the status line. */
   function summarize(items, s) {
     let total = 0;
@@ -63,5 +91,5 @@
     return { total, sponsored, filtered, best, readable };
   }
 
-  DS.order = { filtersActive, verdict, sortItems, summarize };
+  DS.order = { filtersActive, verdict, sortItems, number, summarize };
 })(globalThis);
