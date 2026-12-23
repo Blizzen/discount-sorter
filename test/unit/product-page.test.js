@@ -38,3 +38,55 @@ test('the card follows when only the kind of reference price changes', async () 
   assert.equal(body().hidden, false);
   assert.match(body().textContent, /suggested price/);
 });
+
+const history = () => globalThis.document.querySelector('#apex_desktop > div:last-child');
+
+test('while open, the card follows the 1-year low, and focus is kept without scrolling', async () => {
+  // Another color was picked: the new price comes first, its price history later.
+  globalThis.document.querySelector('.priceToPay .a-offscreen').textContent = '$20.00';
+  await wait(300);
+  assert.match(body().textContent, /Price now\$20\.00/);
+  history().after(fragment('<div><a href="#h">See price history</a></div>'));
+  await wait(300);
+  const link = body().querySelector('.ds-link');
+  assert.equal(link.textContent, "Show Amazon's price history");
+  link.focus();
+  let options;
+  toggle().focus = function (o) {
+    options = o;
+    globalThis.HTMLElement.prototype.focus.call(this, o);
+  };
+  const button = toggle();
+  history().previousElementSibling.textContent = 'Lowest price in the last 365 days: $18.00';
+  await wait(300);
+  assert.match(body().textContent, /1-year low: \$18\.00\. The price now is 11% above it/);
+  assert.equal(toggle() === button, true);
+  assert.equal(globalThis.document.activeElement === button, true);
+  assert.deepEqual(options, { preventScroll: true });
+});
+
+test('while closed, the page is not read for the 1-year low', async () => {
+  toggle().click();
+  assert.equal(body().hidden, true);
+  const read = DS.history.parseYearLow;
+  let reads = 0;
+  DS.history.parseYearLow = (doc) => {
+    reads += 1;
+    return read(doc);
+  };
+  history().previousElementSibling.textContent = 'Lowest price in the last 365 days: $16.00';
+  await wait(300);
+  assert.equal(reads, 0);
+  toggle().click();
+  assert.equal(reads, 1);
+  assert.match(body().textContent, /1-year low: \$16\.00/);
+});
+
+test('a change that does not concern the price leaves the card alone', async () => {
+  const card = globalThis.document.querySelector('.ds-card');
+  const line = body().querySelector('.ds-yearlow');
+  globalThis.document.querySelector('#feature-bullets').append(fragment('<p>More text</p>'));
+  await wait(300);
+  assert.equal(globalThis.document.querySelector('.ds-card') === card, true);
+  assert.equal(body().querySelector('.ds-yearlow') === line, true);
+});

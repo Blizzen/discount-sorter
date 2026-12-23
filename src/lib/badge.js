@@ -59,6 +59,21 @@
     return items.slice(0, 3);
   }
 
+  /** The facts that decide what the badge and its pop-up show, to tell when they must change. */
+  function factsKey(d) {
+    return JSON.stringify([
+      d.price,
+      d.ref && [d.ref.kind, d.ref.amount],
+      d.coupon && [d.coupon.kind, d.coupon.value],
+      d.primeOnly,
+      d.low30,
+      d.deal,
+      d.inCart,
+      d.sponsored,
+      d.url,
+    ]);
+  }
+
   /** Spoken name that starts with the visible words, so voice control can find the badge. */
   function labelFor(item) {
     const spoken = item.spoken && item.spoken !== item.text ? `, ${item.spoken}` : '';
@@ -259,6 +274,7 @@
 
   DS.badge = {
     badgeItems,
+    factsKey,
     buildRow,
     rowFromItems,
     money,
