@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Your settings are no longer lost or changed back when you use several tabs, devices or versions, or when the browser cannot read them for a moment. The settings you have now are kept.
+- Your settings are no longer lost or changed back when you use several tabs or devices, or when the browser cannot read them for a moment. The settings you have now are kept.
 - The pop-up says so when a choice could not be saved.
 - A number box shows the new number after a reset or a change in another tab, also while the cursor is in it.
 - Holding an arrow key in a number box no longer uses up the number of times a browser lets settings be saved. The number is used once you stop.

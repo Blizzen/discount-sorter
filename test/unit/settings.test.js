@@ -257,6 +257,16 @@ test('a choice on its way stays on the page, and what storage holds in the end c
   assert.equal(applied.length, 2);
 });
 
+test('a change between the first read and the start of watching is not missed', async () => {
+  const store = useExtension({ order: 'pct' });
+  const { settings } = loadLib();
+  await settings.load();
+  store.data.order = 'price'; // Nobody listens yet, so there is no event for it.
+  settings.watch();
+  await wait(20);
+  assert.equal(settings.get().order, 'price');
+});
+
 test('a late answer to an older read does not replace a newer one', async () => {
   const store = useExtension();
   const { settings, applied } = await openPage();

@@ -126,6 +126,8 @@
       held = {};
       read();
     });
+    // A change between the first read and now brought no event.
+    read();
   }
 
   DS.settings = { DEFAULTS, ORDERS, WISHLIST_ORDERS, sanitize, load, get, save, onChange, watch };

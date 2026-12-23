@@ -227,6 +227,73 @@ test('a held arrow key in a number box is saved once, or at once on leaving the 
   }
 });
 
+test('a number is saved when the page is left before it settled', async () => {
+  const input = DS.search.controls().minPct;
+  input.focus();
+  input.value = '40';
+  input.dispatchEvent(new globalThis.Event('input'));
+  input.dispatchEvent(new globalThis.Event('change'));
+  globalThis.window.dispatchEvent(new globalThis.window.Event('pagehide'));
+  assert.equal(DS.settings.get().minPct, 40);
+  await DS.settings.save({ minPct: 0 });
+  DS.search.apply();
+  input.blur();
+});
+
+test('Enter saves the number at once, and once', async () => {
+  const input = DS.search.controls().minPct;
+  const { save } = DS.settings;
+  const saves = [];
+  DS.settings.save = async (partial) => {
+    saves.push(partial.minPct);
+    await save(partial);
+    return true;
+  };
+  try {
+    input.focus();
+    input.value = '200';
+    input.dispatchEvent(new globalThis.Event('input'));
+    input.dispatchEvent(new globalThis.KeyboardEvent('keydown', { key: 'Enter' }));
+    assert.deepEqual(saves, [200]);
+    assert.equal(input.value, '95');
+    input.dispatchEvent(new globalThis.Event('change'));
+    await wait(500);
+    assert.deepEqual(saves, [200]);
+  } finally {
+    DS.settings.save = save;
+    await DS.settings.save({ minPct: 0 });
+    DS.search.apply();
+    input.blur();
+  }
+});
+
+test('a number that was refused is sent again when it is entered again', async () => {
+  const input = DS.search.controls().minPct;
+  const { save } = DS.settings;
+  const answers = [false, true];
+  const saves = [];
+  DS.settings.save = async (partial) => {
+    saves.push(partial.minPct);
+    await save(partial);
+    return answers.shift();
+  };
+  const enter = async () => {
+    input.value = '30';
+    input.dispatchEvent(new globalThis.Event('change'));
+    await wait(400);
+  };
+  try {
+    await enter();
+    await enter();
+    await enter();
+    assert.deepEqual(saves, [30, 30]);
+  } finally {
+    DS.settings.save = save;
+    await DS.settings.save({ minPct: 0 });
+    DS.search.apply();
+  }
+});
+
 test('a number box in use shows a change from elsewhere, but keeps what is being typed', async () => {
   const input = DS.search.controls().minPct;
   input.focus();

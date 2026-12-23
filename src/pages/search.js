@@ -194,13 +194,18 @@
     const input = el('input', { type: 'number', inputmode: 'decimal', ...attrs });
     let timer = null;
     let entered = false;
+    let refused = false; // the last number did not reach storage, so the same one is sent again
     const commit = () => {
       clearTimeout(timer);
       if (state.typing !== input) return;
       state.typing = null;
       const number = input.value === '' ? 0 : Number(input.value);
       const changed = DS.settings.sanitize({ [key]: number })[key] !== DS.settings.get()[key];
-      if (changed) DS.settings.save({ [key]: number });
+      if (changed || refused) {
+        DS.settings.save({ [key]: number }).then((taken) => {
+          refused = !taken;
+        });
+      }
       if (entered) showNumber(key);
       else state.numbers[key] = DS.settings.get()[key];
       if (changed) apply();
@@ -217,6 +222,13 @@
       entered = true;
       commit();
     });
+    input.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      entered = true;
+      commit();
+    });
+    // The page can be left before the time is up. Firefox 140 may no longer take a save here.
+    window.addEventListener('pagehide', commit);
     state.controls[key] = input;
     return input;
   }
