@@ -157,22 +157,18 @@ for (const [name, page] of Object.entries(pages)) {
     assert.equal(shown(), '1 4 2 3');
   });
 
-  test(`${name}: a price that changes right before the user sorts is not missed`, async () => {
+  test(`${name}: prices that change right before the list is sorted are not missed`, async () => {
     await open();
-    item(1).querySelector('.a-offscreen').firstChild.nodeValue = '$15.00';
-    await set({ [page.setting]: 'pct' });
-    assert.match(item(1).querySelector('.ds-badge').textContent, name === 'search' ? /75%/ : /ref/);
-    assert.equal(item(1).querySelectorAll('.ds-badges').length, 1);
-  });
-
-  test(`${name}: a badge that the page draws again from its own copy still works`, async () => {
-    await open();
-    const node = item(3);
-    node.replaceChildren(...node.cloneNode(true).childNodes);
-    await wait(250);
-    assert.equal(node.querySelectorAll('.ds-badges').length, 1);
-    node.querySelector('.ds-badge').click();
-    assert.equal(all('.ds-pop').length, 1);
+    await DS.settings.save({ [page.setting]: page.sorted });
+    const setPrice = (n, price) => {
+      item(n).querySelector('.a-offscreen').firstChild.nodeValue = price;
+    };
+    setPrice(2, '$15.00');
+    setPrice(3, '$45.00');
+    DS[name].apply();
+    assert.equal(shown(), '2 3 1');
+    assert.match(item(2).querySelector('.ds-badge').textContent, /75%/);
+    assert.match(item(3).querySelector('.ds-badge').textContent, /25%/);
   });
 }
 

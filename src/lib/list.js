@@ -45,6 +45,8 @@
 
     // Reading and badges
 
+    const hasRow = (item) => !!item.querySelector('.ds-badges');
+
     /** The facts of an item, read once, and again only when the page changes the item. */
     function entryFor(item) {
       const complete = document.readyState !== 'loading' || !!item.nextElementSibling;
@@ -53,7 +55,7 @@
       const d = page.read(item);
       const key = page.key(d);
       if (entry && entry.key === key) entry.complete = complete;
-      else entry = { d, key, complete, row: null, compact: null, placedAt: 0, repeats: 0 };
+      else entry = { d, key, complete, compact: null, placedAt: 0, repeats: 0 };
       data.set(item, entry);
       stale.delete(item);
       return entry;
@@ -81,10 +83,8 @@
 
     function process(item, s) {
       const entry = entryFor(item);
-      const there = !!entry.row && item.contains(entry.row);
-      if (entry.compact !== s.compact || (!there && mayPutBack(entry))) {
-        entry.row = page.buildRow(entry.d, s);
-        page.placeRow(item, entry.row);
+      if (entry.compact !== s.compact || (!hasRow(item) && mayPutBack(entry))) {
+        page.placeRow(item, page.buildRow(entry.d, s));
         entry.compact = s.compact;
         entry.placedAt = Date.now();
       }
@@ -223,7 +223,7 @@
         const changed = (item) => {
           const before = data.get(item);
           const entry = DS.safely(() => entryFor(item), null);
-          return entry !== before || (entry && entry.row && !item.contains(entry.row));
+          return entry !== before || (entry && entry.d.readable && !hasRow(item));
         };
         const inPage = [...stale].filter((item) => item.isConnected);
         if (inPage.filter(changed).length) {
