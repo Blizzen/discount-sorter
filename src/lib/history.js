@@ -155,11 +155,10 @@
     if (!cache.has(key)) {
       const p = (async () => {
         try {
-          const res = await DS.env.fetchSameOrigin(url);
-          if (!res) return { status: 'error' };
-          const doc = DS.env.parseHtml(res.text);
-          if (blockedReason(doc, res.url)) return { status: 'blocked' };
-          if (!res.ok || !doc.querySelector('#productTitle, #title, #dp, #ppd')) {
+          const needs = '#productTitle, #title, #dp, #ppd';
+          const { doc, reason } = await DS.loader.page(url, needs);
+          if (reason === 'captcha' || reason === 'signin') return { status: 'blocked' };
+          if (!doc) {
             return { status: 'error' };
           }
           const amount = parseYearLow(doc);

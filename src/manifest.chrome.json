@@ -41,6 +41,7 @@
         "lib/badge.js",
         "lib/popover.js",
         "lib/list.js",
+        "lib/loader.js",
         "pages/search.js",
         "pages/scan.js",
         "pages/product.js",

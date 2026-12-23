@@ -59,3 +59,56 @@ test('an item put back after switching off carries nothing of the extension', as
   list().prepend(li);
   assert.equal(globalThis.document.querySelectorAll('.ds-ui, [data-ds-order]').length, 0);
 });
+
+for (const [name, html] of [
+  ['an error page', '<p>Sorry! Something went wrong.</p>'],
+  ['nothing', ''],
+  ['a list without items', '<ul id="g-items"></ul>'],
+]) {
+  test(`when Amazon answers with ${name}, more can still be loaded`, async () => {
+    open();
+    const requests = [];
+    DS.env.fetchSameOrigin = async (url) => {
+      requests.push(url);
+      const text = requests.length === 1 ? html : m.wishlistMore({ items: [item(3)] });
+      return { ok: true, url, text };
+    };
+    await DS.wishlist.loadAll();
+    assert.equal(note(), 'More items could not be loaded. 2 items loaded.');
+    assert.equal(loadButton().disabled, false);
+    await DS.wishlist.loadAll();
+    assert.deepEqual(requests, ['/more?t=0', '/more?t=0']);
+    assert.equal(note(), 'Loaded the whole list: 3 items.');
+    assert.equal(loadButton().disabled, true);
+  });
+}
+
+test('a page without items that names a further address leaves more to load', async () => {
+  open();
+  const requests = [];
+  DS.env.fetchSameOrigin = async (url) => {
+    requests.push(url);
+    return { ok: true, url, text: m.wishlistMore({ items: [], more: '/more?t=1' }) };
+  };
+  await DS.wishlist.loadAll();
+  assert.equal(
+    note(),
+    '2 items loaded. More remain: select Load the whole list again to load more.',
+  );
+  assert.equal(loadButton().disabled, false);
+  await DS.wishlist.loadAll();
+  assert.deepEqual(requests, ['/more?t=0', '/more?t=1']);
+});
+
+for (const [name, text] of [
+  ['the end marker, also without items', '<div id="endOfListMarker"></div>'],
+  ['a page with items and no further address', `<ul>${item(3)}</ul>`],
+]) {
+  test(`the end of the list: ${name}`, async () => {
+    open();
+    DS.env.fetchSameOrigin = async (url) => ({ ok: true, url, text });
+    await DS.wishlist.loadAll();
+    assert.match(note(), /^Loaded the whole list: [23] items\.$/);
+    assert.equal(loadButton().disabled, true);
+  });
+}
