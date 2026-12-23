@@ -254,7 +254,8 @@
       const items = lis.map((li) => ({ el: li, index: Number(li.dataset.dsOrder) }));
       reorder(ul, items, 'list');
     }
-    for (const root of ul ? [document, ul] : [document]) {
+    for (const { el: li } of state.shown) delete li.dataset.dsOrder;
+    for (const root of [document, ...(ul ? [ul] : []), ...state.shown.map((i) => i.el)]) {
       for (const n of root.querySelectorAll('.ds-badges')) n.remove();
       for (const n of root.querySelectorAll('.ds-hidden')) n.classList.remove('ds-hidden');
       for (const n of root.querySelectorAll('[data-ds-order]')) delete n.dataset.dsOrder;
@@ -338,6 +339,10 @@
         if (i > 0) await DS.sleep(1000 + Math.random() * 2000, signal);
         const res = await DS.env.fetchSameOrigin(url, { signal });
         signal.throwIfAborted();
+        if (list() && list() !== ul) {
+          reason = 'cancelled';
+          break;
+        }
         const doc = DS.env.parseHtml(res.text);
         const blocked = DS.history.blockedReason(doc, res.url);
         if (blocked) {
@@ -380,7 +385,7 @@
     }
     state.loading = false;
     state.controller = null;
-    const total = itemsOf(ul).length;
+    const total = itemsOf(list() || ul).length;
     const messages = {
       done: `Loaded the whole list: ${total} items.`,
       more: `${total} items loaded. More remain: select Load the whole list again to load more.`,

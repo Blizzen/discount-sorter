@@ -6,7 +6,7 @@
 
   // Thousands split by a space, as amazon.ca writes them in French. The space counts only when
   // cents or a currency sign follow, so "$5 100 count" is not read as 5100.
-  const SPACED = /\d{1,3}(?:\s\d{3})+(?:[.,]\d{2}(?!\d)|(?=\s?[$£€]))/;
+  const SPACED = /(?<![$£€]\s?)\d{1,3}(?:\s\d{3})+(?:[.,]\d{2}(?!\d)|(?=\s?[$£€]))/;
   const AMOUNT = new RegExp(`${SPACED.source}|\\d[\\d.,]*`);
 
   /**

@@ -17,6 +17,7 @@
     data: new WeakMap(),
     stale: new Set(), // cards that Amazon changed since they were read
     shown: [], // the cards as the last apply() left them
+    search: null, // the search of the last apply(), as DS.scan.here() gives it
     slot: null, // the list that apply() last put in order, and that order
     order: null,
     observer: null,
@@ -92,15 +93,23 @@
     if (!quick && !entry.gaveUp) entry.repeats = 0;
     entry.gaveUp = quick && entry.repeats >= MAX_REPEATS;
     if (!entry.gaveUp) entry.repeats += 1;
+    else if (!entry.retry) {
+      // The page may be done by then without changing the card again.
+      entry.wait = Math.min((entry.wait || 1000) * 2, 60000);
+      entry.retry = setTimeout(() => {
+        entry.retry = null;
+        schedule();
+      }, entry.wait);
+    }
     return !entry.gaveUp;
   }
 
   function processCard(card, s) {
     const entry = entryFor(card);
-    if (card.dataset.dsPage && DS.scan) DS.scan.addTag(card);
     const row = card.querySelector('.ds-badges');
     if (entry.compact !== s.compact || (!row && mayPutBack(entry))) {
       const d = entry.d;
+      if (card.dataset.dsPage && DS.scan) DS.scan.addTag(card);
       DS.badge.placeRow(
         card,
         DS.badge.buildRow(d, s, state.store, (b) => openDetails(b, d)),
@@ -432,7 +441,10 @@
   function numberCards(s, cards) {
     // Numbered cards in another list element are a copy of the list that was there.
     const known = state.slot === s || cards.some((c) => c.dataset.dsOrder);
-    DS.order.number(cards, known && state.order !== 'amazon', state.shown);
+    const search = DS.scan.here();
+    const shown = search === state.search ? state.shown : [];
+    state.search = search;
+    DS.order.number(cards, known && state.order !== 'amazon', shown);
     state.slot = s;
   }
 

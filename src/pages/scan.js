@@ -69,7 +69,9 @@
    */
   function check() {
     if (state.search === null) return false;
-    const lost = state.added.length > 0 && !document.querySelector('[data-ds-page]');
+    // While the list is out of the page for a moment, nothing can be said about it.
+    const lost =
+      state.added.length > 0 && !!DS.search.slot() && !document.querySelector('[data-ds-page]');
     if (state.search === here() && !lost) return false;
     if (state.controller) state.controller.abort();
     const onCancel = !!state.ui && document.activeElement === state.ui.cancel;
@@ -308,5 +310,5 @@
     if (state.controller === run) finish(reason);
   }
 
-  DS.scan = { start, cancel: cancelScan, check, nextAfter, prepareCard, addTag, state };
+  DS.scan = { start, cancel: cancelScan, check, here, nextAfter, prepareCard, addTag, state };
 })(globalThis);

@@ -4,6 +4,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { stopClock } = require('../support/clock.js');
 const { setupDom, loadLib, fragment } = require('../support/dom.js');
 const m = require('../support/markup.js');
 
@@ -12,7 +13,7 @@ setupDom(
   'https://www.amazon.com/dp/B0TEST0002',
 );
 const DS = loadLib();
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const wait = stopClock();
 
 DS.product.start(DS.stores.STORES['www.amazon.com']);
 const toggle = () => globalThis.document.querySelector('.ds-card-toggle');
@@ -89,4 +90,27 @@ test('a change that does not concern the price leaves the card alone', async () 
   await wait(300);
   assert.equal(globalThis.document.querySelector('.ds-card') === card, true);
   assert.equal(body().querySelector('.ds-yearlow') === line, true);
+});
+
+test('an open card follows a price and a 1-year low that change in their own text', async () => {
+  assert.equal(body().hidden, false);
+  globalThis.document.querySelector('.priceToPay .a-offscreen').firstChild.nodeValue = '$25.00';
+  history().previousElementSibling.firstChild.nodeValue =
+    'Lowest price in the last 365 days: $20.00';
+  await wait(300);
+  assert.match(body().textContent, /Price now\$25\.00.*1-year low: \$20\.00/);
+});
+
+test("Amazon's history button drawn again: focus stays on ours, and ours uses the new one", async () => {
+  const ours = () => body().querySelector('.ds-link');
+  ours().focus();
+  const button = fragment('<button>See price history</button>');
+  let used = 0;
+  button.scrollIntoView = () => {};
+  button.addEventListener('click', () => (used += 1));
+  history().replaceWith(button);
+  await wait(300);
+  assert.equal(globalThis.document.activeElement === ours(), true);
+  ours().click();
+  assert.equal(used, 1);
 });

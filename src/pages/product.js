@@ -48,6 +48,8 @@
               className: 'ds-link',
               on: {
                 click: () => {
+                  const control = historyControl();
+                  if (!control) return;
                   control.scrollIntoView({ block: 'center' });
                   control.click();
                   if (typeof control.focus === 'function') control.focus();
@@ -91,7 +93,7 @@
     state.fill = () => {
       if (!state.expanded) return;
       const yearLow = DS.history.parseYearLow(document);
-      const control = historyControl();
+      const control = !!historyControl();
       if (filled && filled.yearLow === yearLow && filled.control === control) return;
       filled = { yearLow, control };
       const hadFocus = body.contains(document.activeElement);
@@ -151,7 +153,11 @@
 
   function resume() {
     if (state.observer && document.body) {
-      state.observer.observe(document.body, { childList: true, subtree: true });
+      state.observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
     }
   }
 
@@ -159,7 +165,11 @@
     state.store = store;
     // Amazon redraws the price when another size or color is picked.
     state.observer = new MutationObserver((records) => {
-      if (records.some((r) => !(r.target.closest && r.target.closest('.ds-ui')))) schedule();
+      const outside = (r) => {
+        const target = r.target.nodeType === 1 ? r.target : r.target.parentElement;
+        return !(target && target.closest('.ds-ui'));
+      };
+      if (records.some(outside)) schedule();
     });
     DS.settings.onChange(schedule);
     const go = () => {

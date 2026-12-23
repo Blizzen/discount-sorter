@@ -56,7 +56,8 @@
   function number(cards, sorted, last) {
     const fresh = cards.filter((c) => !c.dataset.dsOrder);
     const sameProducts = () =>
-      cards.length === last.length && cards.every((c, i) => DS.card.asinOf(c) === last[i].asin);
+      cards.length === last.length &&
+      cards.filter((c, i) => DS.card.asinOf(c) === last[i].asin).length > cards.length / 2;
     if (!sorted || (fresh.length === cards.length && !sameProducts())) {
       cards.forEach((c, i) => (c.dataset.dsOrder = String(i)));
       return;

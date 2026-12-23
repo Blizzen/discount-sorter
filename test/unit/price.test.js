@@ -209,6 +209,9 @@ test('parseAmount reads thousands split by a space, as in "1 299,99 $"', () => {
   assert.equal(P.parseAmount('12 345 678 €'), 12345678);
   assert.equal(P.parseAmount('$5\u00a0100 count'), 5);
   assert.equal(P.parseAmount('$5 100 count'), 5);
+  // With the sign in front, the next group is another number.
+  assert.equal(P.parseAmount('$5 100.00'), 5);
+  assert.equal(P.parseAmount('$24 500 $'), 24);
 });
 
 test('the price after a coupon rounds half a cent up, whatever the float noise', () => {
