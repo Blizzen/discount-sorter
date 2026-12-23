@@ -229,6 +229,10 @@ test('the 1-year low counts only in the currency of the price', () => {
   assert.equal(lowFor(950, 750), 750);
   assert.equal(low(page('$', 24.99), eur), null);
   assert.equal(low(page(eur, 24.99), '$'), null);
+  // The price right before the words is not the low.
+  const words = 'lowest price in the last 365 days';
+  assert.equal(low(`<p>€30.00</p><p>${words}: $24.99</p>`, eur), null);
+  assert.equal(low(`<p>€24.99 is the ${words}</p>`, eur), 24.99);
   // The page's data does not say which currency its amounts are in.
   const data = '<script type="a-state">{"lowestPrice365": 17.5}</script>';
   assert.equal(low(data, '$'), 17.5);

@@ -11,7 +11,9 @@
       new RegExp(String.raw`lowest price in\s+${YEAR}\s*:?\s*(${M})`, 'i'),
       new RegExp(String.raw`1[- ]year low\s*:?\s*(${M})`, 'i'),
       new RegExp(String.raw`(?:365|12[- ]month)[- ]day low\s*:?\s*(${M})`, 'i'),
-      new RegExp(String.raw`(${M})\s+(?:is\s+)?(?:the\s+)?lowest price in\s+${YEAR}`, 'i'),
+      // With a colon, the low is the amount after these words, also when that is in another
+      // currency; the one before them is then the price now.
+      new RegExp(String.raw`(${M})\s+(?:is\s+)?(?:the\s+)?lowest price in\s+${YEAR}(?!\s*:)`, 'i'),
     ];
   }
 
