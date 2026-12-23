@@ -45,6 +45,7 @@ for (const [name, user] of Object.entries(users)) {
   let starts; // when each request was made
   let ends; // when it ended, also by being cancelled
   let answers; // answers by number, in place of the usual page
+  let ways; // what else is different about an answer, by number
 
   const strip = () => globalThis.document.querySelector('.ds-strip');
   const press = (text) =>
@@ -69,6 +70,7 @@ for (const [name, user] of Object.entries(users)) {
     starts = [];
     ends = [];
     answers = {};
+    ways = {};
     Math.random = () => random;
     globalThis.fetch = async (url, { signal }) => {
       assert.equal(starts.length, ends.length, 'two requests at once');
@@ -81,7 +83,7 @@ for (const [name, user] of Object.entries(users)) {
         end();
         return body;
       };
-      return { ok: true, status: 200, url, text };
+      return { ok: true, status: 200, url, text, ...ways[n] };
     };
     DS[name].start(DS.stores.STORES['www.amazon.com']);
   }
@@ -150,13 +152,21 @@ for (const [name, user] of Object.entries(users)) {
     assert.equal(strip(), null);
   });
 
-  for (const [what, html, says] of [
-    ['a captcha', m.captchaPage(), /Amazon asked for a captcha check/],
-    ['a sign-in page', '<form name="signIn"></form>', /Amazon asked you to sign in/],
+  const captcha = /Amazon asked for a captcha check/;
+  const signin = /Amazon asked you to sign in/;
+  const site = 'https://www.amazon.com';
+  for (const [what, html, says, way] of [
+    ['a captcha', m.captchaPage(), captcha],
+    ['a captcha that is an error', m.captchaPage(), captcha, { ok: false, status: 503 }],
+    ['being sent to a captcha', undefined, captcha, { url: site + '/errors/validateCaptcha?a=1' }],
+    ['a sign-in page', '<form name="signIn"></form>', signin],
+    ['being sent to a sign-in page', undefined, signin, { url: site + '/ap/signin?a=1' }],
+    ['an error', undefined, /could not be loaded/, { ok: false, status: 503 }],
   ]) {
     test(`${name}: no request after ${what}`, async () => {
       open();
       answers[2] = html;
+      ways[2] = way;
       press(user.button);
       await wait(15000);
       assert.equal(requests(), 2);
@@ -185,6 +195,22 @@ for (const [name, user] of Object.entries(users)) {
     await wait(10);
   });
 
+  test(`${name}: a clock that was set back makes no click wait for more than a second`, async (t) => {
+    open();
+    press(user.button);
+    await wait(100);
+    press('Cancel');
+    await wait(10);
+    const { now } = Date;
+    t.after(() => (Date.now = now));
+    Date.now = () => now() - 3600000;
+    press(user.button);
+    await wait(1020);
+    assert.equal(requests(), 2);
+    press('Cancel');
+    await wait(10);
+  });
+
   test(`${name}: one line tells every step and the end, with focus on Cancel until then`, async () => {
     open();
     press(user.button);
@@ -204,5 +230,34 @@ for (const [name, user] of Object.entries(users)) {
     assert.equal(line.isConnected, true);
     assert.equal(strip().querySelectorAll('.ds-scan-area [role="status"]').length, 1);
     assert.equal(globalThis.document.activeElement.textContent, user.button);
+    assert.equal(globalThis.document.activeElement.hasAttribute('aria-busy'), false);
+  });
+}
+
+const product = m.productPage({ price: 30, yearLow: 24.99 });
+for (const [what, answer, status, again] of [
+  ['a product page with one', { text: product }, 'found', 1],
+  ['a product page without one', { text: m.productPage({ price: 30 }) }, 'none', 1],
+  ['a captcha', { text: m.captchaPage() + product }, 'blocked', 2],
+  ['a sign-in page', { text: '<form name="signIn"></form>' + product }, 'blocked', 2],
+  ['an error', { text: product, ok: false }, 'error', 2],
+  ['another page', { text: '<p>1-year low: $9.99</p>' }, 'error', 2],
+]) {
+  test(`1-year low from ${what}: ${status}, and ${again} request(s) for two looks`, async () => {
+    setupDom();
+    const DS = loadLib();
+    let requests = 0;
+    globalThis.fetch = async (url) => {
+      requests += 1;
+      return { ok: answer.ok ?? true, url, text: async () => answer.text };
+    };
+    const look = () =>
+      DS.history.loadYearLow('/dp/B0TEST0001', DS.stores.STORES['www.amazon.com'], null);
+    const [first, second] = await Promise.all([look(), look()]);
+    assert.equal(first.status, status);
+    assert.equal(first, second);
+    assert.equal(requests, 1);
+    assert.equal((await look()).status, status);
+    assert.equal(requests, again);
   });
 }

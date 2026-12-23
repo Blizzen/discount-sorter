@@ -109,3 +109,15 @@ test('page data that is not JSON is not reported', () => {
   assert.equal(DS.history.parseYearLow(globalThis.document, DS.stores.STORES[US], null), null);
   assert.deepEqual(takeErrors(), []);
 });
+
+test('a request is never sent on to another site', async () => {
+  setupDom();
+  const DS = loadLib();
+  let mode;
+  globalThis.fetch = async (url, options) => {
+    ({ mode } = options);
+    return { ok: true, url, text: async () => '' };
+  };
+  await DS.env.fetchSameOrigin('/s?k=x');
+  assert.equal(mode, 'same-origin');
+});

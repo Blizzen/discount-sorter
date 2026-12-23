@@ -163,9 +163,7 @@
           const needs = '#productTitle, #title, #dp, #ppd';
           const { doc, reason } = await DS.loader.page(url, needs);
           if (reason === 'captcha' || reason === 'signin') return { status: 'blocked' };
-          if (!doc) {
-            return { status: 'error' };
-          }
+          if (!doc) return { status: 'error' };
           const amount = parseYearLow(doc, store, currency);
           return amount ? { status: 'found', amount } : { status: 'none' };
         } catch (err) {

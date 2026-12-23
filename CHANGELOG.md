@@ -17,6 +17,7 @@
 - "Add next 3 pages" says so when Amazon's link to the next page cannot be read. The first click did nothing, and the second said that this was the last page.
 - "Load the whole list" no longer says that the whole list is loaded when Amazon answers with an error page. It says that more items could not be loaded, and you can try again.
 - When you cancel and start loading again at once, there is still at least a second between two requests.
+- When Amazon sends a request on to another site, the request ends there. It used to follow.
 - Your settings are no longer lost or changed back when you use several tabs or devices, or when the browser cannot read them for a moment. The settings you have now are kept.
 - The pop-up says so when a choice could not be saved.
 - A number box shows the new number after a reset or a change in another tab, also while the cursor is in it.

@@ -81,6 +81,7 @@
         : fetch;
     try {
       const res = await pageFetch(target.href, {
+        mode: 'same-origin', // Also when the store sends the request on to another site.
         credentials: 'same-origin',
         signal: options.signal,
         headers: { Accept: 'text/html' },
