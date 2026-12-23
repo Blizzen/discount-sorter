@@ -164,8 +164,10 @@
     if (check()) return 'moved';
     const { url, page } = state.next;
     const found = [...doc.querySelectorAll(DS.card.CARD_SEL)];
+    // First, as it throws when the link cannot be read: then this page must not count either.
+    const next = nextAfter(doc, url, page, found.length > 0);
     const count = addCards(slot, found, page);
-    state.next = nextAfter(doc, url, page, found.length > 0);
+    state.next = next;
     state.loaded += 1;
     if (count) state.added.push({ page, count });
     DS.search.apply();

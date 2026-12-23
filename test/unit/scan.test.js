@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { stopClock } = require('../support/clock.js');
-const { setupDom, loadLib } = require('../support/dom.js');
+const { setupDom, loadLib, takeErrors } = require('../support/dom.js');
 const m = require('../support/markup.js');
 
 const typical = { label: 'Typical:', amount: 60 };
@@ -186,4 +186,23 @@ test('a list drawn again while the scan waits stops it at once', async () => {
   assert.equal(DS.search.controls().scan.disabled, false);
   assert.equal(DS.search.controls().scan.hasAttribute('aria-busy'), false);
   assert.equal(note(), '');
+});
+
+test('a loaded page whose link to the next one cannot be read is not added and not counted', async () => {
+  answer = (page) => [card(`B0SCAN000${page}`)];
+  open([card('B0SCAN0001')]);
+  const { fetchSameOrigin } = DS.env;
+  DS.env.fetchSameOrigin = async (url) => {
+    const res = await fetchSameOrigin(url);
+    const link = /href="[^"]*"( class="[^"]*s-pagination-next)/;
+    return { ...res, text: res.text.replace(link, 'href="https://made-up:port/"$1') };
+  };
+  await DS.scan.start();
+  assert.equal(takeErrors().length, 1);
+  assert.match(note(), /^A page could not be loaded, so the scan stopped\. No pages added\./);
+  assert.equal(added(), 0);
+  DS.env.fetchSameOrigin = fetchSameOrigin;
+  await DS.scan.start();
+  assert.deepEqual(requests, [2, 2, 3, 4]);
+  assert.match(note(), /^Added pages 2 to 4: 3 more results/);
 });
