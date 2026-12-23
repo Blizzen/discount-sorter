@@ -96,16 +96,21 @@
 
     const numberOf = (item) => Number(item.dataset.dsOrder);
 
+    const isNumbered = (item) => !!item.dataset.dsOrder;
+
+    /** Whether the page's own order is not the one shown. */
+    function isSorted(all) {
+      if (order) return order !== page.ownOrder;
+      // Numbers from an older copy of this script, see removeLeftovers().
+      const numbers = all.filter(isNumbered).map(numberOf);
+      return numbers.some((n, i) => i > 0 && n < numbers[i - 1]);
+    }
+
     function number(ul, all) {
-      const marked = all.filter((item) => item.dataset.dsOrder);
-      // Numbered items in another list element are a copy of the list that was there. Before the
-      // first apply(), they are from an older copy of this script: see removeLeftovers().
-      const known = list === ul || marked.length > 0;
-      const sorted = order
-        ? order !== page.ownOrder
-        : marked.some((item, i) => i > 0 && numberOf(item) < numberOf(marked[i - 1]));
+      // Numbered items in another list element are a copy of the list that was there.
+      const known = list === ul || all.some(isNumbered);
       const now = page.scope ? page.scope() : '';
-      DS.order.number(all, known && sorted, now === scope ? shown : []);
+      DS.order.number(all, known && isSorted(all), now === scope ? shown : []);
       scope = now;
       list = ul;
     }
@@ -186,7 +191,7 @@
       // The page can have taken the list out for a moment, or single items for longer.
       const ul = find() || list;
       const all = ul ? itemsOf(ul) : [];
-      if (list || all.some((item) => item.dataset.dsOrder)) {
+      if (list || all.some(isNumbered)) {
         number(ul, all);
         reorder(
           ul,
