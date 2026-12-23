@@ -203,6 +203,15 @@ test('parseAmount reads thousands split by a space, as in "1 299,99 $"', () => {
   // A space alone does not join numbers that are not groups of three.
   assert.equal(P.parseAmount('5 10'), 5);
   assert.equal(P.parseAmount('19.99 299 sold'), 19.99);
+  // Without cents, the groups are one number only when a currency sign follows.
+  assert.equal(P.parseAmount('1 299 $'), 1299);
+  assert.equal(P.parseAmount('1\u00a0299\u00a0$'), 1299);
+  assert.equal(P.parseAmount('12 345 678 €'), 12345678);
+  assert.equal(P.parseAmount('$5\u00a0100 count'), 5);
+  assert.equal(P.parseAmount('$5 100 count'), 5);
+  // With the sign in front, the next group is another number.
+  assert.equal(P.parseAmount('$5 100.00'), 5);
+  assert.equal(P.parseAmount('$24 500 $'), 24);
 });
 
 test('the price after a coupon rounds half a cent up, whatever the float noise', () => {
@@ -216,6 +225,21 @@ test('the price after a coupon rounds half a cent up, whatever the float noise',
       const after = P.priceAfterCoupon(cents / 100, { kind: 'pct', value: pct });
       if (expected > 0 && expected < cents / 100) {
         assert.equal(after, expected, `${cents / 100} less ${pct}%`);
+      }
+    }
+  }
+});
+
+test('the price after a coupon with a decimal in its % is right to the cent', () => {
+  assert.equal(P.priceAfterCoupon(3.75, { kind: 'pct', value: 16.4 }), 3.14);
+  assert.equal(P.priceAfterCoupon(5, { kind: 'pct', value: 34.9 }), 3.26);
+  for (let cents = 5; cents <= 100000; cents += 45) {
+    for (let tenths = 1; tenths < 1000; tenths += 14) {
+      const exact = BigInt(cents) * BigInt(1000 - tenths); // in thousandths of a cent
+      const expected = Number((exact + 500n) / 1000n) / 100;
+      const after = P.priceAfterCoupon(cents / 100, { kind: 'pct', value: tenths / 10 });
+      if (expected > 0 && expected < cents / 100 && after !== expected) {
+        assert.fail(`${cents / 100} less ${tenths / 10}% gave ${after}, not ${expected}`);
       }
     }
   }

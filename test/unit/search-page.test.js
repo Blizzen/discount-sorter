@@ -5,6 +5,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { stopClock } = require('../support/clock.js');
 const { setupDom, loadLib, fragment } = require('../support/dom.js');
 const m = require('../support/markup.js');
 
@@ -16,7 +17,7 @@ const cards = [
 setupDom(m.searchPage({ cards }), 'https://www.amazon.com/s?k=desk+lamp');
 const DS = loadLib();
 const US = DS.stores.STORES['www.amazon.com'];
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const wait = stopClock();
 
 const slot = () => globalThis.document.querySelector('.s-main-slot');
 const asins = () =>

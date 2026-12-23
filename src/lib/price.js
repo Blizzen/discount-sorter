@@ -4,10 +4,9 @@
   'use strict';
   const DS = (root.DS = root.DS || {});
 
-  // Thousands split by a space, as amazon.ca writes them in French. A plain space counts only
-  // when cents follow, so "5 100 pack" is not read as 5100.
-  const SPACED =
-    /\d{1,3}(?:[\u00a0\u2009\u202f]\d{3})+(?:[.,]\d{1,2})?(?!\d)|\d{1,3}(?:\s\d{3})+[.,]\d{2}(?!\d)/;
+  // Thousands split by a space, as amazon.ca writes them in French. The space counts only when
+  // cents or a currency sign follow, so "$5 100 count" is not read as 5100.
+  const SPACED = /(?<![$£€]\s?)\d{1,3}(?:\s\d{3})+(?:[.,]\d{2}(?!\d)|(?=\s?[$£€]))/;
   const AMOUNT = new RegExp(`${SPACED.source}|\\d[\\d.,]*`);
 
   /**
@@ -132,10 +131,12 @@
   function priceAfterCoupon(price, coupon) {
     if (price == null || !coupon) return null;
     let after = null;
-    // Counted in whole cents, so float noise cannot push an exact half cent down.
-    if (coupon.kind === 'pct')
-      after = Math.round((Math.round(price * 100) * (100 - coupon.value)) / 100) / 100;
-    else if (coupon.kind === 'amount') after = price - coupon.value;
+    if (coupon.kind === 'pct') {
+      // Whole cents times thousandths of a percent, so float noise cannot push an exact half
+      // cent down.
+      const left = 100000 - Math.round(coupon.value * 1000);
+      after = Math.round((Math.round(price * 100) * left) / 100000) / 100;
+    } else if (coupon.kind === 'amount') after = price - coupon.value;
     else if (coupon.kind === 'final') after = coupon.value;
     if (after == null || !(after > 0) || after >= price) return null;
     return roundCents(after);

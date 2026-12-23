@@ -1,6 +1,6 @@
 {
   "name": "discount-sorter",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Shows the real % off on Amazon search results, wishlists and product pages.",
   "license": "MIT",
@@ -21,10 +21,11 @@
     "lint": "eslint . && prettier --check . && node scripts/check-text.js",
     "lint:ext": "node scripts/package.js && web-ext lint --source-dir dist/firefox",
     "test": "node --test \"test/unit/*.test.js\"",
-    "test:e2e": "node scripts/package.js && playwright test",
+    "test:e2e": "playwright test",
     "package": "node scripts/package.js",
     "userscript": "node scripts/build-userscript.js",
     "format": "prettier --write .",
+    "version": "node scripts/set-version.js",
     "check": "npm run lint && npm run lint:ext && npm test && npm run test:e2e"
   },
   "devDependencies": {

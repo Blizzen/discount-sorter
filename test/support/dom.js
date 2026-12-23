@@ -41,6 +41,8 @@ function setupDom(
 
 /** Loads the content script files, except the starter, into globalThis.DS. */
 function loadLib() {
+  // Work that an earlier page in the same test file still had planned must not reach this one.
+  if (globalThis.DS) globalThis.DS.safely = () => {};
   globalThis.DS = {};
   for (const file of manifest.content_scripts[0].js) {
     if (file === 'main.js') continue;

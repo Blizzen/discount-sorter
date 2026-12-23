@@ -13,10 +13,12 @@
   // Present on every search results page, even one with no results left.
   const RESULTS_SEL = '.s-main-slot, [data-component-type="s-search-results"]';
 
+  // Parts of the address that Amazon adds to follow visits. They do not change the results.
+  const TRACKING = /^(?:qid|ref_?|crid|sprefix|dib|dib_tag|p[df]_rd_.*)$/;
+
   const state = {
-    running: false,
-    controller: null,
-    href: null,
+    controller: null, // set while a scan runs
+    search: null, // the search that the values below belong to, as here() gives it
     next: null, // { url, page } or null when there are no more pages
     added: [],
     loaded: 0, // pages loaded for this search, toward MAX_PAGES
@@ -51,9 +53,43 @@
     return { url: withPage(baseUrl, currentPage + 1), page: currentPage + 1 };
   }
 
-  /** The address that says which search this is. */
+  /** The address that says which search this is, without tracking parts, in a fixed order. */
   function here() {
-    return location.href.split('#')[0];
+    const u = new URL(location.href);
+    u.searchParams.sort();
+    // As text, because a Firefox add-on cannot loop over searchParams.
+    const parts = String(u.searchParams)
+      .split('&')
+      .filter((part) => !TRACKING.test(part.split('=')[0]));
+    return u.pathname.replace(/\/(?:ref=[^/]*)?$/, '') + '?' + parts.join('&');
+  }
+
+  /**
+   * Starts afresh once the page shows another search, or a list that was drawn again without the
+   * added results. A scan that is running stops. Returns whether that was so.
+   */
+  function check() {
+    if (state.search === null) return false;
+    // While the list is out of the page for a moment, nothing can be said about it.
+    const lost =
+      state.added.length > 0 && !!DS.search.slot() && !document.querySelector('[data-ds-page]');
+    if (state.search === here() && !lost) return false;
+    if (state.controller) state.controller.abort();
+    const onCancel = !!state.ui && document.activeElement === state.ui.cancel;
+    Object.assign(state, {
+      controller: null,
+      search: null,
+      next: null,
+      added: [],
+      loaded: 0,
+      ui: null,
+    });
+    const c = DS.search.controls();
+    c.scanArea.textContent = '';
+    c.scan.disabled = false;
+    c.scan.removeAttribute('aria-busy');
+    if (onCancel) c.scan.focus({ preventScroll: true });
+    return true;
   }
 
   /**
@@ -140,7 +176,6 @@
   }
 
   function finish(reason) {
-    state.running = false;
     state.controller = null;
     const c = DS.search.controls();
     let lead = '';
@@ -167,6 +202,7 @@
     }
     const ui = state.ui;
     state.ui = null;
+    const onCancel = !!ui && document.activeElement === ui.cancel;
     if (ui && ui.box.isConnected) {
       // The same status line now says how the scan ended.
       ui.cancel.remove();
@@ -179,10 +215,10 @@
     if (c.scan) {
       c.scan.disabled = !state.next || capped();
       c.scan.removeAttribute('aria-busy');
-      if (document.activeElement === document.body || !document.activeElement) {
+      if (onCancel) {
         // A disabled button cannot take focus, so the continue link takes it instead.
         const target = c.scan.disabled ? nodes[0] : c.scan;
-        if (target) target.focus();
+        if (target) target.focus({ preventScroll: true });
       }
     }
     DS.search.apply();
@@ -193,13 +229,10 @@
   }
 
   async function start() {
-    if (state.running) return;
-    const slot = DS.search.slot();
-    if (!slot) return;
-    if (state.href !== here()) {
-      state.href = here();
-      state.added = [];
-      state.loaded = 0;
+    check();
+    if (state.controller || !DS.search.slot()) return;
+    if (state.search === null) {
+      state.search = here();
       const page = pageOf(location.href, 1);
       state.next = nextAfter(document, location.href, page, true);
     }
@@ -207,9 +240,9 @@
       finish('end');
       return;
     }
-    state.running = true;
-    state.controller = new AbortController();
-    const signal = state.controller.signal;
+    const run = new AbortController();
+    state.controller = run;
+    const signal = run.signal;
     const c = DS.search.controls();
     c.scan.disabled = true;
     c.scan.setAttribute('aria-busy', 'true');
@@ -220,21 +253,15 @@
     try {
       while (!capped() && state.next) {
         if (requests > 0) await DS.sleep(1000 + Math.random() * 2000, signal);
-        if (here() !== state.href) {
-          reason = 'moved';
-          break;
-        }
+        if (check()) return;
         const { url, page } = state.next;
         const cancel = progress(page);
         if (requests === 0) cancel.focus();
         requests += 1;
         const res = await DS.env.fetchSameOrigin(url, { signal });
         signal.throwIfAborted();
-        if (here() !== state.href) {
-          // Amazon shows another search in place now; these results do not belong to it.
-          reason = 'moved';
-          break;
-        }
+        // Amazon can show another search in place by now; these results do not belong to it.
+        if (check()) return;
         const doc = DS.env.parseHtml(res.text);
         const blocked = DS.history.blockedReason(doc, res.url);
         if (blocked) {
@@ -280,8 +307,9 @@
     } catch (err) {
       reason = err && err.name === 'AbortError' ? 'cancelled' : 'error';
     }
-    finish(reason);
+    // After check() has started afresh, this run has nothing left to say.
+    if (state.controller === run) finish(reason);
   }
 
-  DS.scan = { start, cancel: cancelScan, nextAfter, prepareCard, addTag, here, state };
+  DS.scan = { start, cancel: cancelScan, check, here, nextAfter, prepareCard, addTag, state };
 })(globalThis);

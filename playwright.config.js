@@ -4,11 +4,16 @@ const { defineConfig } = require('@playwright/test');
 
 module.exports = defineConfig({
   testDir: 'test/e2e',
+  globalSetup: require.resolve('./test/e2e/global-setup.js'),
   timeout: 30000,
-  workers: 1,
-  reporter: [['list']],
+  fullyParallel: true,
+  workers: 4,
+  // The report is for CI, which keeps it when a test fails.
+  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : [['list']],
+  use: { trace: process.env.CI ? 'retain-on-failure' : 'off' },
   projects: [
     { name: 'chromium-extension', testMatch: /extension\..*\.spec\.js$/ },
     { name: 'firefox-userscript', testMatch: /userscript\..*\.spec\.js$/ },
+    { name: 'firefox-addon', testMatch: /addon\..*\.spec\.js$/ },
   ],
 });

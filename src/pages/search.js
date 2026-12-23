@@ -7,13 +7,17 @@
   const SLOT_SEL = '.s-main-slot';
   const PROMO_TEXT =
     /^(Sponsored|Editorial recommendations|Top rated from our brands|Amazon brands|Brands related to your search|Featured from our brands|Related brands|Shop by brand)\b/i;
+  // A badge that the page removes this often, each time this soon, is not put back again.
+  const MAX_REPEATS = 10;
+  const QUICK_MS = 800;
   const PAGER_SEL = '.s-pagination-strip, .s-pagination-container, a.s-pagination-next';
 
   const state = {
     store: null,
     data: new WeakMap(),
     stale: new Set(), // cards that Amazon changed since they were read
-    items: [], // what the last apply() worked on
+    shown: [], // the cards as the last apply() left them
+    search: null, // the search of the last apply(), as DS.scan.here() gives it
     slot: null, // the list that apply() last put in order, and that order
     order: null,
     observer: null,
@@ -67,9 +71,9 @@
     let entry = state.data.get(card);
     if (entry && (entry.complete || !complete) && !state.stale.has(card)) return entry;
     const d = DS.card.readSearchCard(card, state.store);
-    const key = JSON.stringify(d);
+    const key = DS.badge.factsKey(d);
     if (entry && entry.key === key) entry.complete = complete;
-    else entry = { d, key, complete, compact: null };
+    else entry = { d, key, complete, compact: null, placedAt: 0, repeats: 0, gaveUp: false };
     state.data.set(card, entry);
     state.stale.delete(card);
     return entry;
@@ -80,17 +84,38 @@
     return entry ? entry.d.sponsored : DS.card.isSponsored(card);
   }
 
+  /**
+   * Whether to put back a badge that is gone. If the page takes it away each time at once, this
+   * stops after a while, until the page has left the badge alone for a moment.
+   */
+  function mayPutBack(entry) {
+    const quick = Date.now() - entry.placedAt < QUICK_MS;
+    if (!quick && !entry.gaveUp) entry.repeats = 0;
+    entry.gaveUp = quick && entry.repeats >= MAX_REPEATS;
+    if (!entry.gaveUp) entry.repeats += 1;
+    else if (!entry.retry) {
+      // The page may be done by then without changing the card again.
+      entry.wait = Math.min((entry.wait || 1000) * 2, 60000);
+      entry.retry = setTimeout(() => {
+        entry.retry = null;
+        schedule();
+      }, entry.wait);
+    }
+    return !entry.gaveUp;
+  }
+
   function processCard(card, s) {
     const entry = entryFor(card);
-    if (card.dataset.dsPage && DS.scan) DS.scan.addTag(card);
     const row = card.querySelector('.ds-badges');
-    if (!row || entry.compact !== s.compact) {
+    if (entry.compact !== s.compact || (!row && mayPutBack(entry))) {
       const d = entry.d;
+      if (card.dataset.dsPage && DS.scan) DS.scan.addTag(card);
       DS.badge.placeRow(
         card,
         DS.badge.buildRow(d, s, state.store, (b) => openDetails(b, d)),
       );
       entry.compact = s.compact;
+      entry.placedAt = Date.now();
     }
     return entry.d;
   }
@@ -355,12 +380,7 @@
     c.collapse.textContent = s.collapsed ? 'Show controls' : 'Hide controls';
     c.back.hidden = s.order === 'amazon';
     c.tip.hidden = s.tipSeen;
-    const scan = DS.scan && DS.scan.state;
-    if (scan && !scan.running && scan.href && scan.href !== DS.scan.here()) {
-      // Amazon showed new results in place: the next scan starts from them.
-      c.scan.disabled = false;
-      c.scanArea.textContent = '';
-    }
+    if (DS.scan) DS.scan.check();
   }
 
   function placeStrip(s) {
@@ -395,45 +415,50 @@
   function cleanup() {
     if (DS.scan) DS.scan.cancel();
     if (state.strip) state.strip.remove();
-    for (const n of document.querySelectorAll('.ds-badges, .ds-page-tag')) n.remove();
-    for (const n of document.querySelectorAll('.ds-hidden, .ds-dimmed')) {
-      n.classList.remove('ds-hidden', 'ds-dimmed');
-    }
-    const s = slot();
-    if (s) {
+    // Amazon can have taken the list out of the page for a moment.
+    const s = slot() || state.slot;
+    if (state.slot) {
       const cards = cardsOf(s);
       numberCards(s, cards);
       const items = cards.map((c) => ({ el: c, index: Number(c.dataset.dsOrder) }));
       reorder(s, items, 'amazon');
-      state.order = 'amazon';
     }
+    for (const root of s ? [document, s] : [document]) {
+      for (const n of root.querySelectorAll('.ds-badges, .ds-page-tag')) n.remove();
+      for (const n of root.querySelectorAll('.ds-hidden, .ds-dimmed')) {
+        n.classList.remove('ds-hidden', 'ds-dimmed');
+      }
+      for (const n of root.querySelectorAll('[data-ds-order]')) delete n.dataset.dsOrder;
+    }
+    state.slot = null;
+    state.order = null;
+    state.shown = [];
     // Amazon's changes are not seen from here on, so everything is read again when switched on.
     state.data = new WeakMap();
     DS.popover.close(false);
   }
 
   function numberCards(s, cards) {
-    const sorted = state.slot === s && state.order !== 'amazon';
-    DS.order.number(cards, sorted, state.items);
+    // Numbered cards in another list element are a copy of the list that was there.
+    const known = state.slot === s || cards.some((c) => c.dataset.dsOrder);
+    const search = DS.scan.here();
+    const shown = search === state.search ? state.shown : [];
+    state.search = search;
+    DS.order.number(cards, known && state.order !== 'amazon', shown);
     state.slot = s;
   }
 
   function apply() {
-    const s = slot();
-    if (!s) {
-      if (DS.settings.get().enabled) resume();
+    pause();
+    const settings = DS.settings.get();
+    if (!settings.enabled) {
+      // The page is not watched at all; switching on calls apply() again.
+      cleanup();
       return;
     }
-    pause();
-    // While switched off, the page is not watched at all; switching on calls apply() again.
-    let watch = false;
     try {
-      const settings = DS.settings.get();
-      if (!settings.enabled) {
-        cleanup();
-        return;
-      }
-      watch = true;
+      const s = slot();
+      if (!s) return;
       placeStrip(s);
       syncControls();
       const items = [];
@@ -456,11 +481,11 @@
       }
       reorder(s, items, settings.order);
       state.order = settings.order;
-      state.items = items;
+      state.shown = DS.order.shown(cardsOf(s));
       state.stale.clear();
       setStatus(statusText(items, settings));
     } finally {
-      if (watch) resume();
+      resume();
     }
   }
 
@@ -487,7 +512,8 @@
   function markStale(records) {
     let found = false;
     for (const r of records) {
-      const card = r.target.nodeType === 1 && r.target.closest(DS.card.CARD_SEL);
+      const target = r.target.nodeType === 1 ? r.target : r.target.parentElement;
+      const card = target && target.closest(DS.card.CARD_SEL);
       if (!card || !state.data.has(card)) continue;
       state.stale.add(card);
       found = true;
@@ -527,8 +553,19 @@
   }
 
   function resume() {
-    if (state.observer) {
-      state.observer.observe(document.documentElement, { childList: true, subtree: true });
+    if (!state.observer) return;
+    state.observer.observe(document.documentElement, { childList: true, subtree: true });
+    // Inside the list, Amazon can also change the text of a price, or show another one that was
+    // there but hidden. A new list element is watched from the apply() that its arrival causes.
+    const s = slot();
+    if (s) {
+      state.observer.observe(s, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ['class', 'style', 'hidden'],
+      });
     }
   }
 

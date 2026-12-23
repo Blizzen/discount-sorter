@@ -1,14 +1,19 @@
 # Changelog
 
-## Unreleased
+## 1.0.1 (2026-12-23)
 
 - "Add next 3 pages" no longer leaves out a result whose only copy on the page is a hidden sponsored one.
-- "Add next 3 pages" stops when Amazon shows another search in place, or when Discount Sorter is switched off, and works for searches that contain the word "captcha".
-- In Amazon's order, a result that Amazon redraws or inserts stays where Amazon put it. It used to move to the end.
-- Wishlists: an item you drag stays where you drop it. Switching off restores the list order and stops "Load the whole list".
+- "Add next 3 pages" stops when Amazon shows other results or Discount Sorter is switched off, and then starts again from zero for the new results.
+- "Add next 3 pages" works for searches that contain the word "captcha", and tracking codes in the address no longer end it.
+- The page no longer jumps to the top when "Add next 3 pages" or "Load the whole list" ends.
+- Results that Amazon redraws, inserts or replaces keep Amazon's order, also after you sort them and go back.
+- Wishlists: an item you drag stays where you drop it.
+- Switching off restores the order, takes away the controls and badges, and stops any loading.
 - When the price inside a result changes, for example for another color, the badge is worked out again.
-- Product pages: a 1-year low that Amazon adds after the page has loaded is found when you open "Explain this price", and the card follows a change in the kind of reference price.
-- Price after a % coupon: an exact half cent always rounds up. It sometimes showed one cent too low.
+- A badge keeps its focus and its open pop-up when only the title of the result changes.
+- Discount Sorter stops putting a badge back when something else on the page keeps removing it.
+- Product pages: "Explain this price" follows the 1-year low and the kind of reference price, also when Amazon adds or changes them later.
+- The price after a % coupon is right to the cent. It was sometimes one cent too low.
 - Prices with a space in the thousands, such as "1 299,99 $" on amazon.ca in French, are read in full.
 - Shift+Tab right after opening a pop-up stays inside it.
 - The number boxes show the number in use when the one you typed is out of range.
