@@ -5,7 +5,6 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const os = require('node:os');
 const { chromium, firefox } = require('@playwright/test');
 
 const root = path.resolve(__dirname, '..', '..');
@@ -32,9 +31,18 @@ function defaultResolve(u) {
 }
 
 /**
- * Answers every request from test/fixtures. resolve(url) returns a file name, or null for 404.
- * Requests to any other host are aborted.
+ * The answer to a request: { status, body }, or null when the address is not a store and the
+ * request must be refused. resolve(url) returns a file name, or null for the default answer.
  */
+async function answerFor(url, resolve = defaultResolve) {
+  const u = new URL(url);
+  if (!/^www\.amazon\.(com|ca|co\.uk|com\.au)$/.test(u.hostname)) return null;
+  const file = (await resolve(u)) || defaultResolve(u);
+  if (!file) return { status: 404, body: 'not found' };
+  return { status: 200, body: fs.readFileSync(path.join(fixtures, file), 'utf8') };
+}
+
+/** Answers every request from test/fixtures, see answerFor. */
 async function routeFixtures(context, resolve = defaultResolve, log = []) {
   await context.route('**/*', async (route) => {
     const url = route.request().url();
@@ -42,32 +50,26 @@ async function routeFixtures(context, resolve = defaultResolve, log = []) {
     // Extension pages load their own files.
     if (url.startsWith('chrome-extension:') || url.startsWith('moz-extension:'))
       return route.continue();
-    const u = new URL(url);
-    if (!/^www\.amazon\.(com|ca|co\.uk|com\.au)$/.test(u.hostname)) return route.abort();
-    const file = resolve(u) || defaultResolve(u);
-    if (!file) return route.fulfill({ status: 404, body: 'not found' });
-    return route.fulfill({
-      status: 200,
-      contentType: 'text/html; charset=utf-8',
-      body: fs.readFileSync(path.join(fixtures, file), 'utf8'),
-    });
+    const answer = await answerFor(url, resolve);
+    if (!answer) return route.abort();
+    return route.fulfill({ ...answer, contentType: 'text/html; charset=utf-8' });
   });
   return log;
 }
 
 async function launchExtension() {
   const extPath = path.join(root, 'dist', 'chrome');
-  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-profile-'));
-  const context = await chromium.launchPersistentContext(userDataDir, {
+  // An empty path means a temporary profile, which Playwright deletes on close.
+  const context = await chromium.launchPersistentContext('', {
     channel: 'chromium',
     args: [`--disable-extensions-except=${extPath}`, `--load-extension=${extPath}`],
   });
-  return { context, userDataDir };
+  return { context };
 }
 
 /**
- * Firefox cannot load an unpacked extension under Playwright, so the Firefox tests run the
- * userscript build of the same files, with a small stand-in for the script manager's storage.
+ * Runs the userscript build in Playwright's Firefox, with a small stand-in for the script
+ * manager's storage. The Firefox add-on has its own tests, see firefox.js.
  */
 async function launchUserscript() {
   const browser = await firefox.launch();
@@ -98,6 +100,7 @@ async function extensionId(context) {
 module.exports = {
   extensionId,
   defaultResolve,
+  answerFor,
   routeFixtures,
   launchExtension,
   launchUserscript,

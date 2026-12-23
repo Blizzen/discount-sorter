@@ -11,7 +11,8 @@ const { execFileSync } = require('node:child_process');
 
 const root = path.resolve(__dirname, '..', '..');
 const dist = path.join(root, 'dist');
-const zips = ['discount-sorter-1.0.0-firefox.zip', 'discount-sorter-1.0.0-chrome.zip'];
+const { version } = require('../../package.json');
+const zips = [`discount-sorter-${version}-firefox.zip`, `discount-sorter-${version}-chrome.zip`];
 
 const hash = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const run = () =>
@@ -54,14 +55,23 @@ test('packaging twice gives identical zips with fixed timestamps', () => {
   }
 });
 
+test('the version is the same everywhere', () => {
+  // `npm version <x> --no-git-tag-version` changes them all.
+  const lock = require('../../package-lock.json');
+  assert.equal(lock.version, version);
+  assert.equal(lock.packages[''].version, version);
+  assert.equal(require('../../src/manifest.firefox.json').version, version);
+  assert.equal(require('../../src/manifest.chrome.json').version, version);
+});
+
 test('each package has its own manifest version', () => {
   run();
   const ff = JSON.parse(fs.readFileSync(path.join(dist, 'firefox', 'manifest.json'), 'utf8'));
   const cr = JSON.parse(fs.readFileSync(path.join(dist, 'chrome', 'manifest.json'), 'utf8'));
   assert.equal(ff.manifest_version, 2);
   assert.equal(cr.manifest_version, 3);
-  assert.equal(ff.version, '1.0.0');
-  assert.equal(cr.version, '1.0.0');
+  assert.equal(ff.version, version);
+  assert.equal(cr.version, version);
   assert.deepEqual(ff.content_scripts, cr.content_scripts);
 });
 
@@ -69,7 +79,7 @@ test('the userscript holds every content file, in order, with its header', () =>
   run();
   const text = fs.readFileSync(path.join(dist, 'discount-sorter.user.js'), 'utf8');
   assert.match(text, /^\/\/ ==UserScript==/);
-  assert.match(text, /@version\s+1\.0\.0/);
+  assert.equal(text.match(/@version\s+(\S+)/)[1], version);
   assert.match(text, /@match\s+https:\/\/www\.amazon\.co\.uk\/\*/);
   const manifest = require('../../src/manifest.firefox.json');
   let last = -1;

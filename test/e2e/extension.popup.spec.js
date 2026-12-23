@@ -2,6 +2,7 @@
 
 const { test, expect } = require('@playwright/test');
 const { routeFixtures, launchExtension, extensionId } = require('./helpers.js');
+const { version } = require('../../package.json');
 
 const M = '−';
 let context;
@@ -29,7 +30,7 @@ test('shows first-run settings, version and the report link', async () => {
   await expect(popup.getByLabel('Order search results by')).toHaveValue('amazon');
   await expect(popup.getByLabel('Hide sponsored results')).toBeChecked();
   await expect(popup.getByLabel('Compact badges')).not.toBeChecked();
-  await expect(popup.locator('#version')).toHaveText('Version 1.0.0.');
+  await expect(popup.locator('#version')).toHaveText(`Version ${version}.`);
   await expect(popup.getByRole('link', { name: 'Report a problem' })).toHaveAttribute(
     'href',
     'https://github.com/Blizzen/discount-sorter/issues',

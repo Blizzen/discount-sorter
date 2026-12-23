@@ -67,4 +67,6 @@ function main() {
   console.log(`dist/${userscript}`);
 }
 
-main();
+if (require.main === module) main();
+
+module.exports = { packageAll: main };

@@ -78,9 +78,13 @@ npx playwright install chromium firefox
 npm run lint       # ESLint, Prettier and a text check
 npm run lint:ext   # Mozilla's web-ext lint on the Firefox package
 npm test           # unit tests (node:test)
-npm run test:e2e   # browser tests on made-up pages and real page captures
+npm run test:e2e   # browser tests, on the code in src/ now
 npm run package    # dist/: Firefox and Chrome zips with fixed timestamps, and the userscript
 ```
+
+The browser tests run the Chrome extension in Chromium, the userscript in Playwright's Firefox, and the Firefox add-on in your own Firefox (140 or later): `firefox` on the PATH, or the program that `FIREFOX_BINARY` points to. Without one, the add-on tests are skipped. Every request is answered from `test/fixtures/` or refused, so no test reaches Amazon. To run one group, use `npx playwright test --project` with `chromium-extension`, `firefox-userscript` or `firefox-addon`.
+
+To change the version, run `npm version 1.2.3 --no-git-tag-version`. It updates `package.json`, `package-lock.json` and both manifests.
 
 Layout:
 
@@ -88,6 +92,7 @@ Layout:
 - `src/pages/` one file per page type: `search.js`, `scan.js`, `product.js`, `wishlist.js`.
 - `src/popup/` the toolbar pop-up.
 - `test/` unit tests, browser tests, and the pages they run on: made-up test pages that copy the structure of Amazon's pages, and real Amazon pages in `test/fixtures/real/`, saved and scrubbed of personal and session data. `node test/fixtures/build.js` rebuilds the made-up pages.
+- `scripts/` packaging, the userscript build, the version change and the text check.
 
 In Firefox, load `dist/firefox/manifest.json` from `about:debugging`. In Chrome, load `dist/chrome` as an unpacked extension.
 
