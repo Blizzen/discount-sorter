@@ -7,13 +7,18 @@ on:
 permissions:
   contents: read
 
+# A new push stops the older run of the same branch. Every run on main has its own group.
+concurrency:
+  group: check-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -26,4 +31,21 @@ jobs:
       - name: Unit tests
         run: npm test
       - name: Browser tests
-        run: npm run test:e2e
+        run: firefox --version && npm run test:e2e
+      # The oldest version src/manifest.firefox.json allows.
+      - name: Get Firefox 140.0
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSO https://archive.mozilla.org/pub/firefox/releases/140.0/linux-x86_64/en-US/firefox-140.0.tar.xz
+          echo 'ca3469774734743b878bca2cfb7efb7b8a8eb4a3c15c2f1f427fbc0472ad3f6e  firefox-140.0.tar.xz' | sha256sum --check
+          tar -xf firefox-140.0.tar.xz
+      - name: Firefox add-on tests on Firefox 140.0
+        run: $FIREFOX_BINARY --version && npx playwright test --project firefox-addon
+        env:
+          FIREFOX_BINARY: ${{ runner.temp }}/firefox/firefox
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          if-no-files-found: ignore
