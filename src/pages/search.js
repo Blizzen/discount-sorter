@@ -4,39 +4,17 @@
   const DS = (root.DS = root.DS || {});
   const { el, MINUS, DOT } = DS;
 
-  const SLOT_SEL = '.s-main-slot';
   const PROMO_TEXT =
     /^(Sponsored|Editorial recommendations|Top rated from our brands|Amazon brands|Brands related to your search|Featured from our brands|Related brands|Shop by brand)\b/i;
-  // A badge that the page removes this often, each time this soon, is not put back again.
-  const MAX_REPEATS = 10;
-  const QUICK_MS = 800;
   const PAGER_SEL = '.s-pagination-strip, .s-pagination-container, a.s-pagination-next';
 
   const state = {
     store: null,
-    data: new WeakMap(),
-    stale: new Set(), // cards that Amazon changed since they were read
-    shown: [], // the cards as the last apply() left them
-    search: null, // the search of the last apply(), as DS.scan.here() gives it
-    slot: null, // the list that apply() last put in order, and that order
-    order: null,
-    observer: null,
-    strip: null,
     controls: {},
-    lastStatus: '',
-    started: false,
   };
 
   function isSearchPage(loc) {
     return /^\/s(?:\/|$)/.test(loc.pathname);
-  }
-
-  function slot() {
-    return document.querySelector(SLOT_SEL);
-  }
-
-  function cardsOf(s) {
-    return [...s.children].filter((c) => c.matches(DS.card.CARD_SEL));
   }
 
   function isPromoWidget(node) {
@@ -65,59 +43,14 @@
     }));
   }
 
-  /** The facts of a card, read once, and again only when Amazon changes the card. */
-  function entryFor(card) {
-    const complete = document.readyState !== 'loading' || !!card.nextElementSibling;
-    let entry = state.data.get(card);
-    if (entry && (entry.complete || !complete) && !state.stale.has(card)) return entry;
-    const d = DS.card.readSearchCard(card, state.store);
-    const key = DS.badge.factsKey(d);
-    if (entry && entry.key === key) entry.complete = complete;
-    else entry = { d, key, complete, compact: null, placedAt: 0, repeats: 0, gaveUp: false };
-    state.data.set(card, entry);
-    state.stale.delete(card);
-    return entry;
-  }
-
   function isSponsored(card) {
-    const entry = state.data.get(card);
-    return entry ? entry.d.sponsored : DS.card.isSponsored(card);
+    const d = list.factsOf(card);
+    return d ? d.sponsored : DS.card.isSponsored(card);
   }
 
-  /**
-   * Whether to put back a badge that is gone. If the page takes it away each time at once, this
-   * stops after a while, until the page has left the badge alone for a moment.
-   */
-  function mayPutBack(entry) {
-    const quick = Date.now() - entry.placedAt < QUICK_MS;
-    if (!quick && !entry.gaveUp) entry.repeats = 0;
-    entry.gaveUp = quick && entry.repeats >= MAX_REPEATS;
-    if (!entry.gaveUp) entry.repeats += 1;
-    else if (!entry.retry) {
-      // The page may be done by then without changing the card again.
-      entry.wait = Math.min((entry.wait || 1000) * 2, 60000);
-      entry.retry = setTimeout(() => {
-        entry.retry = null;
-        schedule();
-      }, entry.wait);
-    }
-    return !entry.gaveUp;
-  }
-
-  function processCard(card, s) {
-    const entry = entryFor(card);
-    const row = card.querySelector('.ds-badges');
-    if (entry.compact !== s.compact || (!row && mayPutBack(entry))) {
-      const d = entry.d;
-      if (card.dataset.dsPage && DS.scan) DS.scan.addTag(card);
-      DS.badge.placeRow(
-        card,
-        DS.badge.buildRow(d, s, state.store, (b) => openDetails(b, d)),
-      );
-      entry.compact = s.compact;
-      entry.placedAt = Date.now();
-    }
-    return entry.d;
+  function placeRow(card, row) {
+    if (card.dataset.dsPage && DS.scan) DS.scan.addTag(card);
+    DS.badge.placeRow(card, row);
   }
 
   function markOutside(card, outside) {
@@ -131,14 +64,18 @@
     }
   }
 
-  // Only the cards in items move, into the slots they held; any other card stays where it is.
-  function reorder(s, items, order) {
-    const children = [...s.children];
-    const moving = new Set(items.map((i) => i.el));
-    const sorted = DS.order.sortItems(items, order).map((i) => i.el);
-    let i = 0;
-    const desired = children.map((c) => (moving.has(c) ? sorted[i++] : c));
-    DS.arrange(s, desired);
+  function filter(items, settings, slot) {
+    for (const item of items) {
+      const v = DS.order.verdict(item.data, settings);
+      const hide = v === 'sponsored' || (v === 'filtered' && !settings.dim);
+      item.el.classList.toggle('ds-hidden', hide);
+      item.el.classList.toggle('ds-dimmed', v === 'filtered' && settings.dim);
+      markOutside(item.el, v === 'filtered' && settings.dim);
+    }
+    for (const child of slot.children) {
+      if (child.matches(DS.card.CARD_SEL)) continue;
+      child.classList.toggle('ds-hidden', settings.hideSponsored && isPromoWidget(child));
+    }
   }
 
   // Control strip
@@ -383,12 +320,10 @@
     if (DS.scan) DS.scan.check();
   }
 
-  function placeStrip(s) {
-    if (state.strip && state.strip.isConnected) return;
-    if (!state.strip) state.strip = buildStrip();
+  function placeStrip(strip, slot) {
     const bar = document.querySelector('[data-component-type="s-result-info-bar"]');
-    if (bar && bar.parentElement) bar.after(state.strip);
-    else s.before(state.strip);
+    if (bar && bar.parentElement) bar.after(strip);
+    else slot.before(strip);
   }
 
   function statusText(items, s) {
@@ -405,181 +340,31 @@
     return parts.join(` ${DOT} `);
   }
 
-  function setStatus(text) {
-    if (text === state.lastStatus) return;
-    state.lastStatus = text;
-    state.controls.status.textContent = text;
-  }
-
-  // Remove everything this extension added, for when it is switched off.
-  function cleanup() {
-    if (DS.scan) DS.scan.cancel();
-    if (state.strip) state.strip.remove();
-    // Amazon can have taken the list out of the page for a moment.
-    const s = slot() || state.slot;
-    if (state.slot) {
-      const cards = cardsOf(s);
-      numberCards(s, cards);
-      const items = cards.map((c) => ({ el: c, index: Number(c.dataset.dsOrder) }));
-      reorder(s, items, 'amazon');
-    }
-    for (const root of s ? [document, s] : [document]) {
-      for (const n of root.querySelectorAll('.ds-badges, .ds-page-tag')) n.remove();
-      for (const n of root.querySelectorAll('.ds-hidden, .ds-dimmed')) {
-        n.classList.remove('ds-hidden', 'ds-dimmed');
-      }
-      for (const n of root.querySelectorAll('[data-ds-order]')) delete n.dataset.dsOrder;
-    }
-    state.slot = null;
-    state.order = null;
-    state.shown = [];
-    // Amazon's changes are not seen from here on, so everything is read again when switched on.
-    state.data = new WeakMap();
-    DS.popover.close(false);
-  }
-
-  function numberCards(s, cards) {
-    // Numbered cards in another list element are a copy of the list that was there.
-    const known = state.slot === s || cards.some((c) => c.dataset.dsOrder);
-    const search = DS.scan.here();
-    const shown = search === state.search ? state.shown : [];
-    state.search = search;
-    DS.order.number(cards, known && state.order !== 'amazon', shown);
-    state.slot = s;
-  }
+  const list = DS.list.create({
+    listSel: '.s-main-slot',
+    itemSel: DS.card.CARD_SEL,
+    setting: 'order',
+    ownOrder: 'amazon',
+    read: (card) => DS.card.readSearchCard(card, state.store),
+    key: DS.badge.factsKey,
+    buildRow: (d, s) => DS.badge.buildRow(d, s, state.store, (b) => openDetails(b, d)),
+    placeRow,
+    buildStrip,
+    placeStrip,
+    sync: syncControls,
+    filter,
+    status: statusText,
+    stop: () => DS.scan && DS.scan.cancel(),
+    scope: () => DS.scan.here(),
+  });
 
   function apply() {
-    pause();
-    const settings = DS.settings.get();
-    if (!settings.enabled) {
-      // The page is not watched at all; switching on calls apply() again.
-      cleanup();
-      return;
-    }
-    try {
-      const s = slot();
-      if (!s) return;
-      placeStrip(s);
-      syncControls();
-      const items = [];
-      const cards = cardsOf(s);
-      numberCards(s, cards);
-      for (const card of cards) {
-        const d = DS.safely(() => processCard(card, settings), null);
-        if (d) items.push({ el: card, data: d, index: Number(card.dataset.dsOrder) });
-      }
-      for (const item of items) {
-        const v = DS.order.verdict(item.data, settings);
-        const hide = v === 'sponsored' || (v === 'filtered' && !settings.dim);
-        item.el.classList.toggle('ds-hidden', hide);
-        item.el.classList.toggle('ds-dimmed', v === 'filtered' && settings.dim);
-        markOutside(item.el, v === 'filtered' && settings.dim);
-      }
-      for (const child of s.children) {
-        if (child.matches(DS.card.CARD_SEL)) continue;
-        child.classList.toggle('ds-hidden', settings.hideSponsored && isPromoWidget(child));
-      }
-      reorder(s, items, settings.order);
-      state.order = settings.order;
-      state.shown = DS.order.shown(cardsOf(s));
-      state.stale.clear();
-      setStatus(statusText(items, settings));
-    } finally {
-      resume();
-    }
-  }
-
-  // Watching for Amazon's own re-renders
-  const schedule = DS.debounce(() => DS.safely(apply), 120);
-
-  // Amazon also changes things inside a card, such as a photo or the price of another color.
-  // The whole page is gone over again only when that changed what the badge shows.
-  const checkStale = DS.debounce(
-    () => {
-      const cards = [...state.stale].filter((c) => c.isConnected);
-      const changed = (card) => {
-        const before = state.data.get(card);
-        const entry = DS.safely(() => entryFor(card), null);
-        return entry !== before || (entry && entry.d.readable && !card.querySelector('.ds-badges'));
-      };
-      if (cards.filter(changed).length) DS.safely(apply);
-      else state.stale.clear();
-    },
-    120,
-    1000,
-  );
-
-  function markStale(records) {
-    let found = false;
-    for (const r of records) {
-      const target = r.target.nodeType === 1 ? r.target : r.target.parentElement;
-      const card = target && target.closest(DS.card.CARD_SEL);
-      if (!card || !state.data.has(card)) continue;
-      state.stale.add(card);
-      found = true;
-    }
-    return found;
-  }
-
-  function relevant(node) {
-    if (node.nodeType !== 1 || node.classList.contains('ds-ui')) return false;
-    return (
-      node.matches(DS.card.CARD_SEL) ||
-      node.matches(SLOT_SEL) ||
-      !!node.querySelector(SLOT_SEL + ',' + DS.card.CARD_SEL)
-    );
-  }
-
-  function onMutations(records) {
-    if (markStale(records)) checkStale();
-    if (state.strip && !state.strip.isConnected && slot()) {
-      schedule();
-      return;
-    }
-    for (const r of records) {
-      for (const n of r.addedNodes) {
-        if (relevant(n)) {
-          schedule();
-          return;
-        }
-      }
-    }
-  }
-
-  function pause() {
-    if (!state.observer) return;
-    markStale(state.observer.takeRecords());
-    state.observer.disconnect();
-  }
-
-  function resume() {
-    if (!state.observer) return;
-    state.observer.observe(document.documentElement, { childList: true, subtree: true });
-    // Inside the list, Amazon can also change the text of a price, or show another one that was
-    // there but hidden. A new list element is watched from the apply() that its arrival causes.
-    const s = slot();
-    if (s) {
-      state.observer.observe(s, {
-        childList: true,
-        subtree: true,
-        characterData: true,
-        attributes: true,
-        attributeFilter: ['class', 'style', 'hidden'],
-      });
-    }
+    list.apply();
   }
 
   function start(store) {
-    if (state.started) return;
-    state.started = true;
     state.store = store;
-    state.observer = new MutationObserver(onMutations);
-    if (DS.settings.get().enabled) resume();
-    DS.settings.onChange(() => {
-      if (state.strip) syncControls();
-      apply();
-    });
-    apply();
+    list.start();
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', () => DS.safely(apply), { once: true });
     }
@@ -589,14 +374,9 @@
     isSearchPage,
     start,
     apply,
-    slot,
-    cardsOf,
-    isPromoWidget,
+    slot: list.find,
     isSponsored,
-    reorder,
     PAGER_SEL,
     controls: () => state.controls,
-    setStatus,
-    state,
   };
 })(globalThis);

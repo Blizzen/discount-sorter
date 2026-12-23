@@ -40,6 +40,7 @@
         "lib/history.js",
         "lib/badge.js",
         "lib/popover.js",
+        "lib/list.js",
         "pages/search.js",
         "pages/scan.js",
         "pages/product.js",

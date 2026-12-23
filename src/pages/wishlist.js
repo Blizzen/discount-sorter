@@ -9,30 +9,15 @@
 
   const state = {
     store: null,
-    data: new WeakMap(),
-    shown: [], // the items as the last apply() left them
-    list: null, // the list that apply() last put in order, and that order
-    order: null,
-    strip: null,
     controls: {},
-    observer: null,
     loading: false,
     controller: null,
-    lastStatus: '',
   };
 
   function isWishlistPage(loc) {
     return /^\/(?:hz\/wishlist\/(?:ls|dl|genericItemsPage)|gp\/registry\/wishlist)(?:\/|$)/.test(
       loc.pathname,
     );
-  }
-
-  function list() {
-    return document.querySelector('#g-items');
-  }
-
-  function itemsOf(ul) {
-    return [...ul.children].filter((c) => c.matches(DS.card.WISHLIST_ITEM_SEL));
   }
 
   function discounted(d) {
@@ -101,58 +86,6 @@
     }
   }
 
-  function processItem(li, s) {
-    let entry = state.data.get(li);
-    if (!entry) {
-      entry = { d: DS.card.readWishlistItem(li, state.store), compact: null };
-      state.data.set(li, entry);
-    }
-    if (!li.querySelector('.ds-badges') || entry.compact !== s.compact) {
-      const d = entry.d;
-      placeRow(
-        li,
-        DS.badge.rowFromItems(badgeItems(d, s), (b) => openDetails(b, d)),
-      );
-      entry.compact = s.compact;
-    }
-    return entry.d;
-  }
-
-  const KEYS = {
-    dropPct: (d) => -((d.drop && d.drop.pct) || 0),
-    dropSaved: (d) => -((d.drop && d.drop.saved) || 0),
-    pct: (d) => -d.total,
-  };
-
-  function sortItems(items, order) {
-    const key = KEYS[order];
-    return [...items].sort((a, b) => {
-      if (key) {
-        if (a.data.readable !== b.data.readable) return a.data.readable ? -1 : 1;
-        const diff = key(a.data) - key(b.data);
-        if (diff) return diff;
-      }
-      return a.index - b.index;
-    });
-  }
-
-  // Only the items in items move, into the slots they held; any other item stays where it is.
-  function reorder(ul, items, order) {
-    const children = [...ul.children];
-    const moving = new Set(items.map((i) => i.el));
-    const sorted = sortItems(items, order).map((i) => i.el);
-    let i = 0;
-    const desired = children.map((c) => (moving.has(c) ? sorted[i++] : c));
-    DS.arrange(ul, desired);
-  }
-
-  function numberItems(ul, lis) {
-    // Numbered items in another list element are a copy of the list that was there.
-    const known = state.list === ul || lis.some((li) => li.dataset.dsOrder);
-    DS.order.number(lis, known && state.order !== 'list', state.shown);
-    state.list = ul;
-  }
-
   function buildStrip() {
     const c = state.controls;
     c.order = el(
@@ -214,13 +147,18 @@
     );
   }
 
-  function placeStrip(ul) {
-    if (state.strip && state.strip.isConnected) return;
-    if (!state.strip) state.strip = buildStrip();
-    ul.parentElement.insertBefore(state.strip, ul);
+  function sync(s) {
+    state.controls.order.value = s.wishlistOrder;
+    state.controls.only.checked = s.wishlistDiscountedOnly;
   }
 
-  function setStatus(items) {
+  function filter(items, s) {
+    for (const item of items) {
+      item.el.classList.toggle('ds-hidden', s.wishlistDiscountedOnly && !discounted(item.data));
+    }
+  }
+
+  function statusText(items) {
     let count = 0;
     let best = 0;
     for (const { data } of items) {
@@ -228,77 +166,32 @@
       if (data.drop && data.drop.pct > best) best = data.drop.pct;
     }
     const readable = items.filter((i) => i.data.readable).length;
-    let text;
-    if (!items.length) text = 'No items to sort yet.';
-    else if (!readable) text = 'Could not read the prices on this list.';
-    else {
-      const parts = [`${items.length} items`, `${count} discounted`];
-      if (best) parts.push(`biggest drop ${MINUS}${best}%`);
-      text = parts.join(` ${DOT} `);
-    }
-    if (text !== state.lastStatus) {
-      state.lastStatus = text;
-      state.controls.status.textContent = text;
-    }
+    if (!items.length) return 'No items to sort yet.';
+    if (!readable) return 'Could not read the prices on this list.';
+    const parts = [`${items.length} items`, `${count} discounted`];
+    if (best) parts.push(`biggest drop ${MINUS}${best}%`);
+    return parts.join(` ${DOT} `);
   }
 
-  // Remove everything this extension added, for when it is switched off.
-  function cleanup() {
-    if (state.controller) state.controller.abort();
-    if (state.strip) state.strip.remove();
-    // Amazon can have taken the list out of the page for a moment.
-    const ul = list() || state.list;
-    if (state.list) {
-      const lis = itemsOf(ul);
-      numberItems(ul, lis);
-      const items = lis.map((li) => ({ el: li, index: Number(li.dataset.dsOrder) }));
-      reorder(ul, items, 'list');
-    }
-    for (const { el: li } of state.shown) delete li.dataset.dsOrder;
-    for (const root of [document, ...(ul ? [ul] : []), ...state.shown.map((i) => i.el)]) {
-      for (const n of root.querySelectorAll('.ds-badges')) n.remove();
-      for (const n of root.querySelectorAll('.ds-hidden')) n.classList.remove('ds-hidden');
-      for (const n of root.querySelectorAll('[data-ds-order]')) delete n.dataset.dsOrder;
-    }
-    state.list = null;
-    state.order = null;
-    state.shown = [];
-    // Amazon's changes are not seen from here on, so everything is read again when switched on.
-    state.data = new WeakMap();
-    DS.popover.close(false);
-  }
+  const list = DS.list.create({
+    listSel: '#g-items',
+    itemSel: DS.card.WISHLIST_ITEM_SEL,
+    setting: 'wishlistOrder',
+    ownOrder: 'list',
+    read: (li) => DS.card.readWishlistItem(li, state.store),
+    key: (d) => DS.badge.factsKey(d) + JSON.stringify(d.drop),
+    buildRow: (d, s) => DS.badge.rowFromItems(badgeItems(d, s), (b) => openDetails(b, d)),
+    placeRow,
+    buildStrip,
+    placeStrip: (strip, ul) => ul.before(strip),
+    sync,
+    filter,
+    status: statusText,
+    stop: () => state.controller && state.controller.abort(),
+  });
 
   function apply() {
-    pause();
-    const s = DS.settings.get();
-    if (!s.enabled) {
-      // The page is not watched at all; switching on calls apply() again.
-      cleanup();
-      return;
-    }
-    try {
-      const ul = list();
-      if (!ul) return;
-      placeStrip(ul);
-      state.controls.order.value = s.wishlistOrder;
-      state.controls.only.checked = s.wishlistDiscountedOnly;
-      const items = [];
-      const lis = itemsOf(ul);
-      numberItems(ul, lis);
-      for (const li of lis) {
-        const d = DS.safely(() => processItem(li, s), null);
-        if (d) items.push({ el: li, data: d, index: Number(li.dataset.dsOrder) });
-      }
-      for (const item of items) {
-        item.el.classList.toggle('ds-hidden', s.wishlistDiscountedOnly && !discounted(item.data));
-      }
-      reorder(ul, items, s.wishlistOrder);
-      state.order = s.wishlistOrder;
-      state.shown = DS.order.shown(itemsOf(ul));
-      setStatus(items);
-    } finally {
-      resume();
-    }
+    list.apply();
   }
 
   // Load the whole list, one request at a time, the way Amazon loads more when you scroll.
@@ -315,7 +208,7 @@
 
   async function loadAll() {
     if (state.loading) return;
-    const ul = list();
+    const ul = list.find();
     if (!ul) return;
     state.loading = true;
     state.controller = new AbortController();
@@ -339,7 +232,7 @@
         if (i > 0) await DS.sleep(1000 + Math.random() * 2000, signal);
         const res = await DS.env.fetchSameOrigin(url, { signal });
         signal.throwIfAborted();
-        if (list() && list() !== ul) {
+        if (list.find() && list.find() !== ul) {
           reason = 'cancelled';
           break;
         }
@@ -353,7 +246,7 @@
           reason = 'error';
           break;
         }
-        const have = new Set(itemsOf(ul).map((li) => li.getAttribute('data-itemid')));
+        const have = new Set(list.itemsOf(ul).map((li) => li.getAttribute('data-itemid')));
         let count = 0;
         for (const li of doc.querySelectorAll(DS.card.WISHLIST_ITEM_SEL)) {
           if (have.has(li.getAttribute('data-itemid'))) continue;
@@ -385,7 +278,7 @@
     }
     state.loading = false;
     state.controller = null;
-    const total = itemsOf(list() || ul).length;
+    const total = list.itemsOf(list.find() || ul).length;
     const messages = {
       done: `Loaded the whole list: ${total} items.`,
       more: `${total} items loaded. More remain: select Load the whole list again to load more.`,
@@ -401,48 +294,14 @@
     apply();
   }
 
-  const schedule = DS.debounce(() => DS.safely(apply), 150);
-
-  function pause() {
-    if (state.observer) state.observer.disconnect();
-  }
-
-  function resume() {
-    if (state.observer && document.body) {
-      state.observer.observe(document.body, { childList: true, subtree: true });
-    }
-  }
-
   function start(store) {
     state.store = store;
-    state.observer = new MutationObserver((records) => {
-      for (const r of records) {
-        for (const n of r.addedNodes) {
-          if (
-            n.nodeType === 1 &&
-            !n.classList.contains('ds-ui') &&
-            (n.matches(DS.card.WISHLIST_ITEM_SEL) ||
-              n.querySelector(DS.card.WISHLIST_ITEM_SEL) ||
-              n.id === 'g-items')
-          ) {
-            schedule();
-            return;
-          }
-        }
-      }
-      if (state.strip && !state.strip.isConnected && list()) schedule();
-    });
-    DS.settings.onChange(() => apply());
-    const go = () => {
-      if (DS.settings.get().enabled) resume();
-      apply();
-    };
     if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', go, { once: true });
+      document.addEventListener('DOMContentLoaded', list.start, { once: true });
     } else {
-      go();
+      list.start();
     }
   }
 
-  DS.wishlist = { isWishlistPage, start, apply, loadAll, sortItems, discounted };
+  DS.wishlist = { isWishlistPage, start, apply, loadAll };
 })(globalThis);

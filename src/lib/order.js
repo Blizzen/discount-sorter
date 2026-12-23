@@ -23,11 +23,14 @@
     pct: (d) => -d.total,
     saved: (d) => -d.saved,
     price: (d) => d.finalPrice,
+    // Wishlists: the drop since the item was added.
+    dropPct: (d) => -((d.drop && d.drop.pct) || 0),
+    dropSaved: (d) => -((d.drop && d.drop.saved) || 0),
   };
 
   /**
    * Sorts items of the form { data, index } for the chosen order. Items without a price go
-   * last; ties keep Amazon's order.
+   * last; ties keep the page's own order, and so does any order that is not in KEYS.
    */
   function sortItems(items, order) {
     const key = KEYS[order];

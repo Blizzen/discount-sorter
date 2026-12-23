@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Wishlists: when the price or the drop inside an item changes, the badge is worked out again.
+- Wishlists: a badge that Amazon removes comes back, and one that something else on the page keeps removing is left out.
+- A badge still opens its pop-up after Amazon draws a result again from a copy of itself.
+
 ## 1.0.1 (2026-12-23)
 
 - "Add next 3 pages" no longer leaves out a result whose only copy on the page is a hidden sponsored one.

@@ -17,8 +17,18 @@ const badge = () => first().querySelector('.ds-badge');
 const priceRow = (node) => node.querySelector('[data-cy="price-recipe"] .a-row');
 let DS;
 
+let observers;
+
 function open(html) {
   setupDom(m.searchPage({ query: 'x', cards: [html] }), 'https://www.amazon.com/s?k=x');
+  observers = [];
+  const { MutationObserver } = globalThis;
+  globalThis.MutationObserver = class extends MutationObserver {
+    constructor(callback) {
+      super(callback);
+      observers.push(this);
+    }
+  };
   DS = loadLib();
   DS.search.start(DS.stores.STORES['www.amazon.com']);
 }
@@ -62,7 +72,7 @@ test('a price shown by a class, a style or the hidden attribute is read again', 
 
 test('outside the results, only added and removed parts are watched', () => {
   open(card(50));
-  const observer = DS.search.state.observer;
+  const observer = observers[0];
   const title = globalThis.document.querySelector('[data-component-type="s-result-info-bar"] span');
   title.className = 'x';
   title.firstChild.nodeValue = 'x';
