@@ -28,6 +28,7 @@ test('sanitize drops unknown keys and bad values', () => {
   assert.equal(s.order, 'amazon');
   assert.equal(s.minPct, 95);
   assert.equal(s.minSaved, 0);
+  assert.equal(S.sanitize({ minSaved: 5e6 }).minSaved, 5e6); // about 200 dollars in dong
   assert.equal(s.compact, false);
   assert.equal('extra' in s, false);
 });

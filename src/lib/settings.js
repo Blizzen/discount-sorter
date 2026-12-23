@@ -41,7 +41,7 @@
     if (ORDERS.includes(r.order)) s.order = r.order;
     if (WISHLIST_ORDERS.includes(r.wishlistOrder)) s.wishlistOrder = r.wishlistOrder;
     s.minPct = Math.round(clampNumber(r.minPct, 0, 95, 0));
-    s.minSaved = clampNumber(r.minSaved, 0, 100000, 0);
+    s.minSaved = clampNumber(r.minSaved, 0, 1e9, 0); // 100,000 dong is only a few dollars
     return s;
   }
 

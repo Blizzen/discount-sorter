@@ -76,7 +76,10 @@
    * mark is not known gets a currency with an empty mark, so it is never shown with a wrong one.
    */
   function read(text, store) {
-    const t = String(text == null ? '' : text).replace(/\s{2,}|[\t\r\n]/g, ' ');
+    // Direction marks, as in Hebrew and Arabic text, can stand between a number and its mark.
+    const t = String(text == null ? '' : text)
+      .replace(/[\u200e\u200f\u061c]/g, '')
+      .replace(/\s{2,}|[\t\r\n]/g, ' ');
     const first = t.match(MARK_FIRST);
     const [, a, gap, b] = first || t.match(MARK_LAST) || [];
     const [mark, number] = first ? [a, b] : [b, a];

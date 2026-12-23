@@ -81,6 +81,24 @@ test('the parser stays strict, and words are never a currency mark', () => {
   assert.deepEqual(both('27,50 zł', 5), [27.5, '27,50', '5,00']);
 });
 
+test('direction marks, as in Hebrew text, do not hide the currency', () => {
+  const R = '\u200f';
+  assert.deepEqual(both(`${R}1,299.50${N}${R}CA$`, 5), [1299.5, `1,299.50${N}CA$`, `5.00${N}CA$`]);
+  assert.deepEqual(both(`${R}104.90${N}${R}₪`, 5), [104.9, `104.90${N}₪`, `5.00${N}₪`]);
+  assert.deepEqual(both(`${R}24.99${N}${R}$`, 5), [24.99, '$24.99', '$5.00']);
+});
+
+test('dots, commas and spaces around an amount do not change it', () => {
+  assert.equal(both('€27.50.', 5)[0], 27.5);
+  assert.equal(both('€27.50, now', 5)[0], 27.5);
+  assert.deepEqual(both('€  27.50', 5), both('€ 27.50', 5));
+  assert.deepEqual(both('EUR\n   27.50', 5), both('EUR 27.50', 5));
+  // A comma after a code in front splits thousands, also for a dinar.
+  assert.equal(both('KWD 1,250', 5)[0], 1250);
+  // How thousands are split follows from the decimal comma when the price is too small to show it.
+  assert.equal(both('5,00 €', 2000)[2], `2${N}000,00 €`);
+});
+
 test('a search card in euros: reference, savings and the badge', () => {
   const d = read({ currency: eur, price: 27.5, ref: { label: 'Typical:', amount: 41.25 } });
   assert.deepEqual([d.price, d.ref.amount, d.pct, d.saved], [27.5, 41.25, 33, 13.75]);
@@ -219,6 +237,13 @@ test('a wishlist item in euros: the drop since it was added', () => {
   assert.equal(item('$', '€50.00'), null);
 });
 
+test('a drop in another dollar is left out as a whole', () => {
+  const li = m
+    .wishlistItem({ id: 'I1', asin: 'B0WISH0001', title: 'x', price: 30 })
+    .replace('</h2>', '</h2><p>Price dropped 40% (was HK$50.00 when added to List)</p>');
+  assert.equal(DS.card.readWishlistItem(fragment(li), US).drop, null);
+});
+
 test('the 1-year low counts only in the currency of the price', () => {
   const doc = (html) => new globalThis.DOMParser().parseFromString(html, 'text/html');
   const low = (html, sym) =>
@@ -244,7 +269,17 @@ test('the 1-year low counts only in the currency of the price', () => {
   // The price right before the words is not the low.
   const words = 'lowest price in the last 365 days';
   assert.equal(low(`<p>€30.00</p><p>${words}: $24.99</p>`, eur), null);
+  assert.equal(low(`<p>€30.00</p><p>${words} $24.99</p>`, eur), null);
+  assert.equal(low(`<p>€30.00</p><p>${words} EUR 24.99</p>`, eur), null);
+  assert.equal(low(`<p>VND 919,222</p><p>${words} USD 24.99</p>`, vnd), null);
+  assert.equal(low(`<p>€30.00</p><p>${words} €24.99</p>`, eur), 24.99);
   assert.equal(low(`<p>€24.99 is the ${words}</p>`, eur), 24.99);
+  assert.equal(low(`<p>$24.99</p><p>${words}</p>`, '$'), 24.99);
+  assert.equal(low(`<p>$30.00</p><p>${words}: not known</p>`, '$'), null);
+  // Nor is a number whose mark goes on as another word.
+  const { currency } = DS.money.read('27.50 EUR', US);
+  assert.equal(DS.history.parseYearLow(doc('<p>1-year low: 5 EUR</p>'), US, currency), 5);
+  assert.equal(DS.history.parseYearLow(doc('<p>1-year low: 5 EURX</p>'), US, currency), null);
   // The page's data does not say which currency its amounts are in.
   const data = '<script type="a-state">{"lowestPrice365": 17.5}</script>';
   assert.equal(low(data, '$'), 17.5);

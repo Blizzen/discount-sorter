@@ -6,14 +6,16 @@
 
   const YEAR = String.raw`(?:the\s+)?(?:last|past)?\s*(?:365\s+days|12\s+months|year|1[- ]year)`;
 
-  function textPatterns(M) {
+  function textPatterns(store, currency) {
+    const M = DS.money.pattern(store, currency);
+    // The amount before the words can be the low, as in "$20 is the lowest price in the last year",
+    // or the price now, when the low after them has another currency or cannot be read.
+    const is = currency ? String.raw`is\s+` : String.raw`(?:is\s+)?`;
     return [
       new RegExp(String.raw`lowest price in\s+${YEAR}\s*:?\s*(${M})`, 'i'),
       new RegExp(String.raw`1[- ]year low\s*:?\s*(${M})`, 'i'),
       new RegExp(String.raw`(?:365|12[- ]month)[- ]day low\s*:?\s*(${M})`, 'i'),
-      // With a colon, the low is the amount after these words, also when that is in another
-      // currency; the one before them is then the price now.
-      new RegExp(String.raw`(${M})\s+(?:is\s+)?(?:the\s+)?lowest price in\s+${YEAR}(?!\s*:)`, 'i'),
+      new RegExp(String.raw`(${M})\s+${is}(?:the\s+)?lowest price in\s+${YEAR}(?!\s*:)`, 'i'),
     ];
   }
 
@@ -101,7 +103,7 @@
   function parseYearLow(doc, store, currency) {
     const body = doc.body || doc.documentElement;
     const text = DS.visibleText(body);
-    for (const re of textPatterns(DS.money.pattern(store, currency))) {
+    for (const re of textPatterns(store, currency)) {
       const m = text.match(re);
       if (m) {
         const amount = DS.money.amountIn(m[1], store, currency);
