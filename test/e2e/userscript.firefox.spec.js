@@ -72,6 +72,13 @@ test('an unexpected error is in the console, without page content', async () => 
   expect(error).toMatch(/^Discount Sorter: TypeError: /);
   expect(error).not.toContain('made-up');
   expect(more).toEqual([]);
+  // An error that nothing catches is noticed as well.
+  await page.evaluate(() => {
+    setTimeout(() => {
+      throw new Error('not caught');
+    });
+  });
+  await expect.poll(() => takeErrors().join()).toContain('not caught');
 });
 
 test('product page card and wishlist strip', async () => {

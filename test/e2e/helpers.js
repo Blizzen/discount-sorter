@@ -66,7 +66,11 @@ function watchErrors(context, browser = context) {
   context.on('console', (message) => {
     if (message.text().startsWith('Discount Sorter:')) errors.push(message.text());
   });
-  context.on('weberror', (webError) => errors.push(String(webError.error().stack)));
+  context.on('weberror', (webError) => {
+    const { message, stack } = webError.error();
+    // Only Chromium has the message in the stack too.
+    errors.push(stack.includes(message) ? stack : `${message}\n${stack}`);
+  });
   const close = browser.close.bind(browser);
   browser.close = async () => {
     await close();
@@ -109,6 +113,9 @@ async function launchUserscript() {
         store.set(key, value);
       },
     };
+    // Playwright shows an error object in Firefox's console without its message.
+    const { warn } = console;
+    console.warn = (...args) => warn(args.join(' '));
   });
   await context.addInitScript({ content: script });
   return { browser, context, takeErrors: watchErrors(context, browser) };
