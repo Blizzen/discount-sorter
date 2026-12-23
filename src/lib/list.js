@@ -30,6 +30,7 @@
     let strip = null;
     let data = new WeakMap(); // what was read from each item
     const stale = new Set(); // items that the page changed since they were read
+    let removed = false; // whether the page took items out since the last apply()
     // As the last apply() left it:
     let list = null;
     let items = [];
@@ -144,6 +145,7 @@
         reorder(ul, items, order);
         shown = DS.order.shown(itemsOf(ul));
         stale.clear();
+        removed = false;
         setStatus(s);
       } finally {
         resume();
@@ -186,6 +188,7 @@
       order = null;
       shown = [];
       items = [];
+      removed = false;
       // The page's changes are not seen from here on, so everything is read again when switched on.
       data = new WeakMap();
       stale.clear();
@@ -196,7 +199,8 @@
     const schedule = DS.debounce(() => DS.safely(apply), WAIT_MS);
 
     // The page also changes things inside an item, such as a photo or the price of another color.
-    // The whole list is gone over again only when that changed what a badge shows.
+    // The whole list is gone over again only when that changed what a badge shows. Items that are
+    // only taken out change nothing but the count.
     const settle = DS.debounce(
       () => {
         const changed = (item) => {
@@ -205,12 +209,26 @@
           return entry !== before || (entry && entry.row && !item.contains(entry.row));
         };
         const inPage = [...stale].filter((item) => item.isConnected);
-        if (inPage.filter(changed).length) DS.safely(apply);
-        else stale.clear();
+        if (inPage.filter(changed).length) {
+          DS.safely(apply);
+          return;
+        }
+        stale.clear();
+        if (removed) recount();
       },
       WAIT_MS,
       1000,
     );
+
+    // The numbers and the order are left alone: the page may be about to put the items back.
+    function recount() {
+      onMutations(observer.takeRecords());
+      pause();
+      items = items.filter((i) => i.el.parentElement === list);
+      removed = false;
+      DS.safely(() => setStatus(DS.settings.get()));
+      resume();
+    }
 
     function markStale(records) {
       let found = false;
@@ -243,6 +261,10 @@
             schedule();
             return;
           }
+        }
+        if (r.target === list && !removed) {
+          removed = [...r.removedNodes].some((n) => n.nodeType === 1 && n.matches(page.itemSel));
+          if (removed) settle();
         }
       }
     }
