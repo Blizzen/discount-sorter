@@ -50,6 +50,8 @@ These are not discounts and are ignored: Subscribe & Save "One-Time Price", the 
 
 When a card shows more than one reference price, the order of preference is Typical, Was, List or RRP, then the 30-day low.
 
+Amounts are shown in the currency Amazon shows you, also when that is not the store's own. Two currencies are never compared.
+
 The badge shows the price now against the reference price. Ordering and the "at least X% off" filter also count the coupon, measured from the reference price, or from the current price when there is none.
 
 ## Privacy
