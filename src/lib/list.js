@@ -20,7 +20,7 @@
    *   buildRow(facts, s)      the badge row, or null
    *   placeRow(el, row)       puts it into the item in place of an older one
    *   buildStrip(), placeStrip(strip, list), sync(s)   the controls, and their state
-   *   filter(items, s, list)  hides what the settings leave out
+   *   filter(items, s, list)  hides what the settings leave out, and updates the strip's labels
    *   status(items, s)        the text of the status line
    *   stop()                  ends any loading, when switched off
    *   scope()                 optional: which list this is, when the page can show another in place

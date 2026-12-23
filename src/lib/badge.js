@@ -4,8 +4,9 @@
   const DS = (root.DS = root.DS || {});
   const { el, MINUS } = DS;
 
-  function money(amount, store) {
-    return DS.stores.formatMoney(amount, store);
+  /** An amount of the item d, in the currency the page shows for it. */
+  function money(amount, d, store) {
+    return DS.money.write(amount, store, d.currency);
   }
 
   function refWord(d) {
@@ -22,8 +23,8 @@
     const c = d.coupon;
     if (!c || d.couponPrice == null) return null;
     if (c.kind === 'pct') return `Coupon ${MINUS}${DS.price.round1(c.value)}%`;
-    if (c.kind === 'amount') return `Coupon ${MINUS}${money(c.value, store)}`;
-    return `${money(d.couponPrice, store)} with coupon`;
+    if (c.kind === 'amount') return `Coupon ${MINUS}${money(c.value, d, store)}`;
+    return `${money(d.couponPrice, d, store)} with coupon`;
   }
 
   /** The one trust signal a card has room for, in the agreed order. */
@@ -63,6 +64,7 @@
   function factsKey(d) {
     return JSON.stringify([
       d.price,
+      d.currency,
       d.ref && [d.ref.kind, d.ref.amount],
       d.coupon && [d.coupon.kind, d.coupon.value],
       d.primeOnly,
@@ -162,7 +164,7 @@
    */
   function explanation(d, store, opts = {}) {
     const parts = [];
-    const m = (n) => money(n, store);
+    const m = (n) => money(n, d, store);
     if (d.ref) {
       const word = refWord(d);
       parts.push(para(DS.price.REF_MEANINGS[d.ref.kind], 'ds-meaning'));
@@ -175,7 +177,7 @@
           el('dt', null, 'Price now'),
           el('dd', null, m(d.price)),
           el('dt', null, 'You save'),
-          el('dd', null, `${m(DS.price.roundCents(d.ref.amount - d.price))} (${d.pct}%)`),
+          el('dd', null, `${m(DS.money.round(d.ref.amount - d.price, d.currency))} (${d.pct}%)`),
         ),
       );
     } else {
@@ -188,7 +190,7 @@
     }
     if (d.couponPrice != null) {
       const c = d.coupon;
-      const cut = DS.price.roundCents(d.price - d.couponPrice);
+      const cut = DS.money.round(d.price - d.couponPrice, d.currency);
       let how;
       if (c.kind === 'pct') how = `${DS.price.round1(c.value)}% off`;
       else if (c.kind === 'amount') how = `${m(c.value)} off`;
@@ -235,7 +237,7 @@
   }
 
   function yearLowMessage(d, store, result) {
-    const m = (n) => money(n, store);
+    const m = (n) => money(n, d, store);
     if (!result || result.status === 'loading') return '1-year low: loading…';
     if (result.status === 'found') {
       const low = result.amount;

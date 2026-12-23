@@ -88,7 +88,7 @@ To change the version, run `npm version 1.2.3 --no-git-tag-version`. It updates 
 
 Layout:
 
-- `src/lib/` shared parts: `price.js` (reading prices and the discount math), `card.js` (reading Amazon's markup), `order.js` (ordering and filters), `list.js` (what search results and wishlists share: numbering, badges, moving items, watching the page and cleaning up), `badge.js` and `popover.js` (badges and the pop-up), `settings.js`, `env.js` (storage and same-site requests), `history.js` (1-year low, captcha and sign-in checks).
+- `src/lib/` shared parts: `stores.js` (what differs between the stores), `money.js` (reading and writing amounts), `price.js` (what price labels and coupons mean, and the discount math), `card.js` (reading Amazon's markup), `order.js` (ordering and filters), `list.js` (what search results and wishlists share: numbering, badges, moving items, watching the page and cleaning up), `badge.js` and `popover.js` (badges and the pop-up), `settings.js`, `env.js` (storage and same-site requests), `history.js` (1-year low, captcha and sign-in checks).
 - `src/pages/` one file per page type: `search.js`, `scan.js`, `product.js`, `wishlist.js`.
 - `src/popup/` the toolbar pop-up.
 - `test/` unit tests, browser tests, and the pages they run on: made-up test pages that copy the structure of Amazon's pages, and real Amazon pages in `test/fixtures/real/`, saved and scrubbed of personal and session data. `node test/fixtures/build.js` rebuilds the made-up pages.

@@ -61,6 +61,6 @@ test('a failed request is not reported', async () => {
 test('page data that is not JSON is not reported', () => {
   setupDom('<script type="application/json">{ "year": oops }</script>');
   const DS = loadLib();
-  assert.equal(DS.history.parseYearLow(globalThis.document), null);
+  assert.equal(DS.history.parseYearLow(globalThis.document, DS.stores.STORES[US], null), null);
   assert.deepEqual(takeErrors(), []);
 });

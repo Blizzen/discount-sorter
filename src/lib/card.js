@@ -39,78 +39,54 @@
     return '';
   }
 
-  /**
-   * The amount from the visual half of a split price: symbol, whole part and fraction. The
-   * whole part holds the decimal point in its own span, so only its digits are kept.
-   */
-  function splitAmount(priceEl) {
-    const whole = priceEl.querySelector('.a-price-whole');
-    if (!whole) return null;
-    let digits = '';
-    for (const n of whole.childNodes) {
-      if (n.nodeType === 1 && n.matches('.a-price-decimal')) continue;
-      digits += n.textContent;
-    }
-    digits = digits.replace(/\D/g, '');
-    if (!digits) return null;
-    const fractionEl = priceEl.querySelector('.a-price-fraction');
-    const fraction = fractionEl ? fractionEl.textContent.replace(/\D/g, '') : '';
-    const value = parseFloat(fraction ? `${digits}.${fraction}` : digits);
-    return Number.isFinite(value) ? value : null;
-  }
-
-  function amountOf(priceEl) {
-    const off = priceEl.querySelector('.a-offscreen');
-    if (off && DS.normalize(off.textContent)) return P().parseAmount(off.textContent);
-    // Product pages can leave the screen reader copy blank and show only the split parts.
-    const split = splitAmount(priceEl);
-    if (split != null) return split;
-    return P().parseAmount(DS.visibleText(priceEl));
-  }
-
   function isStruck(priceEl) {
     if (priceEl.getAttribute('data-a-strike') === 'true') return true;
     if (priceEl.closest('s, del, strike')) return true;
     return /line-through/.test(priceEl.getAttribute('style') || '');
   }
 
-  /** The price you pay now: the first visible non-reference price. */
-  function currentPrice(scope) {
+  /** The price you pay now, with its currency: the first visible non-reference price. */
+  function currentPrice(scope, store) {
     const sel = '.a-price:not(.a-text-price):not([data-a-strike="true"])';
     for (const p of scope.querySelectorAll(sel)) {
       if (p.closest('.ds-ui') || hiddenWithin(p, scope)) continue;
-      const amount = amountOf(p);
-      if (amount != null && amount > 0) return { el: p, amount };
+      const found = DS.money.readPrice(p, store);
+      if (found && found.amount > 0) return { el: p, ...found };
     }
     return null;
   }
 
-  /** Every reference price on a card, with what its label says it is. */
-  function referencePrices(scope, store) {
+  /**
+   * Every reference price on a card in the currency of its price, with what its label says it
+   * is. One in another currency cannot be compared with the price, so it is left out.
+   * text: the visible text of scope, when it is already known.
+   */
+  function referencePrices(scope, store, currency, text) {
     const refs = [];
     for (const p of scope.querySelectorAll('.a-price.a-text-price, .a-text-price.a-price')) {
       if (p.closest('.ds-ui') || hiddenWithin(p, scope)) continue;
-      const amount = amountOf(p);
-      if (amount == null) continue;
+      const found = DS.money.readPrice(p, store);
+      if (!found || !DS.money.same(found.currency, currency)) continue;
       const label = labelBefore(p, scope);
       let kind = P().classifyLabel(label);
       if (kind === 'list' && store && store.listWord === 'RRP' && /\brrp\b/i.test(label)) {
         kind = 'rrp';
       }
       if (!kind || kind === 'unknown') kind = isStruck(p) ? defaultKind(store) : 'ignore';
-      refs.push({ kind, amount, label });
+      refs.push({ kind, amount: found.amount, label });
     }
     if (!refs.length) {
       // Some layouts print the reference as plain text.
-      const text = DS.visibleText(scope);
+      const visible = text == null ? DS.visibleText(scope) : text;
       const re = new RegExp(
-        String.raw`\b(List Price|List|Typical price|Typical|Was|RRP)\s*:\s*(${P().MONEY})`,
+        String.raw`\b(List Price|List|Typical price|Typical|Was|RRP)\s*:\s*(${DS.money.pattern(store, currency)})`,
         'gi',
       );
       let m;
-      while ((m = re.exec(text))) {
+      while ((m = re.exec(visible))) {
         const kind = P().classifyLabel(m[1]);
-        refs.push({ kind, amount: P().parseAmount(m[2]), label: m[1] });
+        const amount = DS.money.amountIn(m[2], store, currency);
+        if (amount != null) refs.push({ kind, amount, label: m[1] });
       }
     }
     return refs;
@@ -169,10 +145,13 @@
     const recipe = card.querySelector('[data-cy="price-recipe"]') || card;
     const text = DS.visibleText(card);
     const inCart = /see price in cart|click to see price/i.test(text);
-    const now = currentPrice(recipe) || (recipe !== card ? currentPrice(card) : null);
-    let refs = referencePrices(recipe, store);
+    const now = currentPrice(recipe, store) || (recipe !== card ? currentPrice(card, store) : null);
+    const currency = now ? now.currency : null;
+    let refs = referencePrices(recipe, store, currency, recipe === card ? text : null);
     if (recipe !== card && !refs.some((r) => P().REF_WORDS[r.kind])) {
-      refs = refs.concat(referencePrices(card, store).filter((r) => P().REF_WORDS[r.kind]));
+      refs = refs.concat(
+        referencePrices(card, store, currency, text).filter((r) => P().REF_WORDS[r.kind]),
+      );
     }
     const asin = card.getAttribute('data-asin') || null;
     const title = card.querySelector('h2');
@@ -181,8 +160,9 @@
       title: title ? DS.normalize(title.textContent) : '',
       url: productUrl(card, asin),
       price: inCart && !now ? null : now ? now.amount : null,
+      currency,
       refs,
-      coupon: P().parseCoupon(text),
+      coupon: P().parseCoupon(text, store, currency),
       inCart,
       sponsored: isSponsored(card),
       ...flagsFromText(text),
@@ -235,16 +215,17 @@
     const block = productPriceBlock(doc);
     if (!block) return null;
     const pay = block.querySelector('.priceToPay, .apexPriceToPay, .reinventPricePriceToPayMargin');
-    const now = (pay && { amount: amountOf(pay) }) || currentPrice(block);
-    if (!now || now.amount == null) return null;
+    const now = pay ? DS.money.readPrice(pay, store) : currentPrice(block, store);
+    if (!now) return null;
     const text = productText(doc);
     const asinInput = doc.querySelector('input#ASIN, input[name="ASIN"]');
     const pathAsin = (location.pathname.match(/\/(?:dp|product|d)\/([A-Z0-9]{10})/) || [])[1];
     const facts = {
       asin: (asinInput && asinInput.value) || pathAsin || null,
       price: now.amount,
-      refs: referencePrices(block, store),
-      coupon: P().parseCoupon(text),
+      currency: now.currency,
+      refs: referencePrices(block, store, now.currency),
+      coupon: P().parseCoupon(text, store, now.currency),
       inCart: false,
       sponsored: false,
       ...flagsFromText(text),
@@ -257,15 +238,15 @@
   const WISHLIST_ITEM_SEL = 'li[data-itemid]';
 
   /** "Price dropped 41% (was $50.00 when added to List)" */
-  function parseDrop(text) {
+  function parseDrop(text, store, currency) {
     const m = DS.normalize(text).match(
       new RegExp(
-        String.raw`price dropped\s*(\d{1,2}(?:\.\d+)?)\s*%\s*\(?\s*was\s*(${P().MONEY})\s*when added`,
+        String.raw`price dropped\s*(\d{1,2}(?:\.\d+)?)\s*%\s*\(?\s*was\s*(${DS.money.pattern(store, currency)})\s*when added`,
         'i',
       ),
     );
-    if (!m) return null;
-    return { pct: Number(m[1]), was: P().parseAmount(m[2]) };
+    const was = m && DS.money.amountIn(m[2], store, currency);
+    return was == null ? null : { pct: Number(m[1]), was };
   }
 
   /** The product of a result card or wishlist item, or null. */
@@ -282,7 +263,8 @@
 
   function readWishlistItem(li, store) {
     const priceBox = li.querySelector('[id^="itemPrice_"]') || li;
-    const now = currentPrice(priceBox) || currentPrice(li);
+    const now = currentPrice(priceBox, store) || currentPrice(li, store);
+    const currency = now ? now.currency : null;
     let price = now ? now.amount : null;
     if (price == null) {
       const attr = Number(li.getAttribute('data-price'));
@@ -296,19 +278,20 @@
       title: link ? DS.normalize(link.getAttribute('title') || link.textContent) : '',
       url: asin ? '/dp/' + asin : null,
       price,
-      refs: referencePrices(li, store),
-      coupon: P().parseCoupon(text),
+      currency,
+      refs: referencePrices(li, store, currency, text),
+      coupon: P().parseCoupon(text, store, currency),
       inCart: false,
       sponsored: false,
       ...flagsFromText(text),
     };
     const d = P().analyze(facts);
-    const drop = parseDrop(text);
+    const drop = parseDrop(text, store, currency);
     if (drop && drop.was && price != null && drop.was > price) {
       d.drop = {
         was: drop.was,
         pct: P().shownPercent(P().exactPercentOff(drop.was, price)),
-        saved: P().roundCents(drop.was - price),
+        saved: DS.money.round(drop.was - price, currency),
       };
     } else if (drop) {
       d.drop = { was: drop.was, pct: Math.round(drop.pct), saved: 0 };
@@ -334,7 +317,6 @@
     flagsFromText,
     labelBefore,
     productUrl,
-    amountOf,
     hiddenWithin,
   };
 })(globalThis);

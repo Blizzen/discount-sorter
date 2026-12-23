@@ -92,7 +92,7 @@
     let filled = null;
     state.fill = () => {
       if (!state.expanded) return;
-      const yearLow = DS.history.parseYearLow(document);
+      const yearLow = DS.history.parseYearLow(document, state.store, d.currency);
       const control = !!historyControl();
       if (filled && filled.yearLow === yearLow && filled.control === control) return;
       filled = { yearLow, control };

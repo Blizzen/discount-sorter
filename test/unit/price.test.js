@@ -7,33 +7,8 @@ const { setupDom, loadLib } = require('../support/dom.js');
 setupDom();
 const DS = loadLib();
 const P = DS.price;
-
-test('parseAmount reads the formats of all four stores', () => {
-  assert.equal(P.parseAmount('$1,299.99'), 1299.99);
-  assert.equal(P.parseAmount('$29.99'), 29.99);
-  assert.equal(P.parseAmount('£12.50'), 12.5);
-  assert.equal(P.parseAmount('CDN$ 5.00'), 5);
-  assert.equal(P.parseAmount('A$19.95'), 19.95);
-  assert.equal(P.parseAmount('$1,299'), 1299);
-  assert.equal(P.parseAmount('$0.99'), 0.99);
-  assert.equal(P.parseAmount('$12,345,678.90'), 12345678.9);
-});
-
-test('parseAmount copes with other number formats and bad input', () => {
-  assert.equal(P.parseAmount('1.299,99 €'), 1299.99);
-  assert.equal(P.parseAmount('12,5'), 12.5);
-  assert.equal(P.parseAmount('Free'), null);
-  assert.equal(P.parseAmount(''), null);
-  assert.equal(P.parseAmount(null), null);
-});
-
-test('formatMoney writes each store currency', () => {
-  const { STORES, formatMoney } = DS.stores;
-  assert.equal(formatMoney(1299.99, STORES['www.amazon.com']), '$1,299.99');
-  assert.equal(formatMoney(8.5, STORES['www.amazon.co.uk']), '£8.50');
-  assert.equal(formatMoney(5, STORES['www.amazon.ca']), '$5.00');
-  assert.equal(formatMoney(19.95, STORES['www.amazon.com.au']), '$19.95');
-});
+const US = DS.stores.STORES['www.amazon.com'];
+const UK = DS.stores.STORES['www.amazon.co.uk'];
 
 test('classifyLabel knows each reference price', () => {
   assert.equal(P.classifyLabel('Typical:'), 'typical');
@@ -57,49 +32,52 @@ test('classifyLabel ignores prices that are not discounts', () => {
 });
 
 test('parseCoupon reads the current coupon wording', () => {
-  assert.deepEqual(P.parseCoupon('You pay $8.99 with coupon'), {
+  assert.deepEqual(P.parseCoupon('You pay $8.99 with coupon', US), {
     kind: 'final',
     value: 8.99,
     text: 'You pay $8.99 with coupon',
   });
-  assert.equal(P.parseCoupon('10% off coupon applied').kind, 'pct');
-  assert.equal(P.parseCoupon('10% off coupon applied').value, 10);
-  assert.equal(P.parseCoupon('$5.00 off coupon applied').kind, 'amount');
-  assert.equal(P.parseCoupon('$5.00 off coupon applied').value, 5);
+  assert.equal(P.parseCoupon('10% off coupon applied', US).kind, 'pct');
+  assert.equal(P.parseCoupon('10% off coupon applied', US).value, 10);
+  assert.equal(P.parseCoupon('$5.00 off coupon applied', US).kind, 'amount');
+  assert.equal(P.parseCoupon('$5.00 off coupon applied', US).value, 5);
 });
 
 test('parseCoupon reads the older wording', () => {
   assert.deepEqual(
-    [P.parseCoupon('Save 15% with coupon').kind, P.parseCoupon('Save 15% with coupon').value],
+    [
+      P.parseCoupon('Save 15% with coupon', US).kind,
+      P.parseCoupon('Save 15% with coupon', US).value,
+    ],
     ['pct', 15],
   );
-  assert.equal(P.parseCoupon('Save $5.00 with coupon').value, 5);
-  assert.equal(P.parseCoupon('Save 15%with coupon').value, 15);
-  assert.equal(P.parseCoupon('Save an extra 5% with coupon').value, 5);
+  assert.equal(P.parseCoupon('Save $5.00 with coupon', US).value, 5);
+  assert.equal(P.parseCoupon('Save 15%with coupon', US).value, 15);
+  assert.equal(P.parseCoupon('Save an extra 5% with coupon', US).value, 5);
 });
 
 test('parseCoupon reads UK vouchers', () => {
-  assert.equal(P.parseCoupon('Save 10% with voucher').value, 10);
-  assert.equal(P.parseCoupon('Save £5.00 with voucher').value, 5);
-  assert.equal(P.parseCoupon('You pay £8.99 with voucher').value, 8.99);
-  assert.equal(P.parseCoupon('Apply 20% voucher').value, 20);
-  assert.equal(P.parseCoupon('10% voucher applied').value, 10);
+  assert.equal(P.parseCoupon('Save 10% with voucher', US).value, 10);
+  assert.equal(P.parseCoupon('Save £5.00 with voucher', UK).value, 5);
+  assert.equal(P.parseCoupon('You pay £8.99 with voucher', UK).value, 8.99);
+  assert.equal(P.parseCoupon('Apply 20% voucher', US).value, 20);
+  assert.equal(P.parseCoupon('10% voucher applied', US).value, 10);
 });
 
 test('parseCoupon reads the product page wording', () => {
-  const pct = P.parseCoupon('Coupon: Apply 10% coupon Shop items | Terms');
+  const pct = P.parseCoupon('Coupon: Apply 10% coupon Shop items | Terms', US);
   assert.deepEqual([pct.kind, pct.value], ['pct', 10]);
-  const amount = P.parseCoupon('Coupon: Apply $2.00 coupon Shop items | Terms');
+  const amount = P.parseCoupon('Coupon: Apply $2.00 coupon Shop items | Terms', US);
   assert.deepEqual([amount.kind, amount.value], ['amount', 2]);
-  assert.equal(P.parseCoupon('Save 10% at checkout'), null);
-  assert.equal(P.parseCoupon('Save 5% on 3 select item(s)'), null);
-  assert.equal(P.parseCoupon('Save 20% with Trade-In'), null);
+  assert.equal(P.parseCoupon('Save 10% at checkout', US), null);
+  assert.equal(P.parseCoupon('Save 5% on 3 select item(s)', US), null);
+  assert.equal(P.parseCoupon('Save 20% with Trade-In', US), null);
 });
 
 test('parseCoupon ignores text without a coupon', () => {
-  assert.equal(P.parseCoupon('FREE delivery Tue, Dec 9'), null);
-  assert.equal(P.parseCoupon('Coupons available'), null);
-  assert.equal(P.parseCoupon(''), null);
+  assert.equal(P.parseCoupon('FREE delivery Tue, Dec 9', US), null);
+  assert.equal(P.parseCoupon('Coupons available', US), null);
+  assert.equal(P.parseCoupon('', US), null);
 });
 
 test('priceAfterCoupon applies each coupon kind', () => {
@@ -113,7 +91,7 @@ test('priceAfterCoupon applies each coupon kind', () => {
 
 test('a 20% coupon shows as 20%, never 19 (float rounding)', () => {
   // 1 - 8 / 10 is 0.19999999999999996 in floating point.
-  assert.equal(P.percentOff(10, 8), 20);
+  assert.equal(P.shownPercent(P.exactPercentOff(10, 8)), 20);
   const a = P.analyze({ price: 10, refs: [], coupon: { kind: 'pct', value: 20 } });
   assert.equal(a.couponPrice, 8);
   assert.equal(a.total, 20);
@@ -123,13 +101,13 @@ test('a 20% coupon shows as 20%, never 19 (float rounding)', () => {
   assert.equal(b.total, 20);
 });
 
-test('percentOff and shownPercent', () => {
-  assert.equal(P.percentOff(44.99, 29.99), 33.3);
+test('exactPercentOff and shownPercent', () => {
+  assert.equal(P.round1(P.exactPercentOff(44.99, 29.99)), 33.3);
   assert.equal(P.shownPercent(33.3), 33);
   assert.equal(P.shownPercent(19.95), 20);
-  assert.equal(P.percentOff(10, 10), 0);
-  assert.equal(P.percentOff(10, 12), 0);
-  assert.equal(P.percentOff(0, 5), 0);
+  assert.equal(P.exactPercentOff(10, 10), 0);
+  assert.equal(P.exactPercentOff(10, 12), 0);
+  assert.equal(P.exactPercentOff(0, 5), 0);
 });
 
 test('the badge number is rounded once: 24.46% off shows as 24, not 25', () => {
@@ -194,24 +172,6 @@ test('level darkens as the discount grows', () => {
     [0, 5, 10, 25, 40, 60, 90].map((p) => P.level(p)),
     [0, 1, 2, 3, 4, 5, 5],
   );
-});
-
-test('parseAmount reads thousands split by a space, as in "1 299,99 $"', () => {
-  assert.equal(P.parseAmount('1\u00a0299,99 $'), 1299.99);
-  assert.equal(P.parseAmount('1\u202f299,99 $'), 1299.99);
-  assert.equal(P.parseAmount('12 345,00 $'), 12345);
-  // A space alone does not join numbers that are not groups of three.
-  assert.equal(P.parseAmount('5 10'), 5);
-  assert.equal(P.parseAmount('19.99 299 sold'), 19.99);
-  // Without cents, the groups are one number only when a currency sign follows.
-  assert.equal(P.parseAmount('1 299 $'), 1299);
-  assert.equal(P.parseAmount('1\u00a0299\u00a0$'), 1299);
-  assert.equal(P.parseAmount('12 345 678 €'), 12345678);
-  assert.equal(P.parseAmount('$5\u00a0100 count'), 5);
-  assert.equal(P.parseAmount('$5 100 count'), 5);
-  // With the sign in front, the next group is another number.
-  assert.equal(P.parseAmount('$5 100.00'), 5);
-  assert.equal(P.parseAmount('$24 500 $'), 24);
 });
 
 test('the price after a coupon rounds half a cent up, whatever the float noise', () => {

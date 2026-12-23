@@ -33,6 +33,31 @@ test('badges read the discount against the named reference price', async () => {
   await expect(row('B0TEST0010')).toHaveCount(0);
 });
 
+test('prices in another currency are explained in that currency', async () => {
+  await context.unrouteAll();
+  await routeFixtures(context, (u) => (u.pathname === '/s' ? 'search-us-abroad.html' : null));
+  await page.reload();
+  await expect(items('B0TESTVN01')).toHaveText([`${M}25% vs Typical`, `Coupon ${M}VND 50,000`]);
+  await expect(items('B0TESTVN02')).toHaveText([`${M}50% vs List`, `Coupon ${M}5%`]);
+  await expect(items('B0TESTVN03')).toHaveText([`${M}25% vs Typical`]);
+  await row('B0TESTVN02').locator('.ds-badge').click();
+  const pop = page.locator('.ds-pop');
+  await expect(pop).toContainText('You saveVND 262,650 (50%)');
+  // 5% of 262,650 is 13,132.5, and there is nothing smaller than one dong.
+  await expect(pop).toContainText(`VND 262,650 ${M} VND 13,132 = VND 249,518`);
+  // The history page shows dollars, which cannot be compared.
+  await expect(pop).toContainText('Amazon shows no 1-year low for this item.');
+  await expect(pop).not.toContainText('$');
+  await page.keyboard.press('Escape');
+  const order = page.getByLabel('Order these results');
+  await expect(order.locator('option[value="saved"]')).toHaveText('VND saved');
+  await order.selectOption('price');
+  const asins = page.locator('.s-main-slot > [data-asin]');
+  await expect
+    .poll(() => asins.evaluateAll((all) => all.map((n) => n.dataset.asin.slice(-1))))
+    .toEqual(['3', '2', '1']);
+});
+
 test('a card shows at most three items, Prime-only first among trust signals', async () => {
   await expect(items('B0TEST0008')).toHaveText([
     `${M}33% vs Typical`,

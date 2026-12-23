@@ -37,7 +37,7 @@
   }
 
   function explanation(d) {
-    const m = (n) => DS.badge.money(n, state.store);
+    const m = (n) => DS.badge.money(n, d, state.store);
     const parts = [];
     if (d.drop && d.drop.pct > 0) {
       const now = d.price != null ? ` It costs ${m(d.price)} now` : '';
@@ -57,7 +57,11 @@
       body: explanation(d).concat(
         url
           ? [
-              DS.badge.yearLowLine(d, state.store, DS.history.loadYearLow(url)),
+              DS.badge.yearLowLine(
+                d,
+                state.store,
+                DS.history.loadYearLow(url, state.store, d.currency),
+              ),
               el(
                 'p',
                 null,
@@ -100,11 +104,7 @@
       },
       el('option', { value: 'list' }, 'List order'),
       el('option', { value: 'dropPct' }, '% dropped since added'),
-      el(
-        'option',
-        { value: 'dropSaved' },
-        `${state.store.currency === 'GBP' ? '£' : '$'} dropped since added`,
-      ),
+      (c.dropOption = el('option', { value: 'dropSaved' })),
       el('option', { value: 'pct' }, 'Current % off'),
     );
     c.only = el('input', {
@@ -147,12 +147,22 @@
     );
   }
 
+  /** The label names the currency of the first item with a price: Amazon shows only one. */
+  function showCurrency(items) {
+    const first = items.find((i) => i.data.readable);
+    const mark = DS.money.markOf(state.store, first && first.data.currency);
+    const text = `${mark || 'Amount'} dropped since added`;
+    const option = state.controls.dropOption;
+    if (option.textContent !== text) option.textContent = text;
+  }
+
   function sync(s) {
     state.controls.order.value = s.wishlistOrder;
     state.controls.only.checked = s.wishlistDiscountedOnly;
   }
 
   function filter(items, s) {
+    showCurrency(items);
     for (const item of items) {
       item.el.classList.toggle('ds-hidden', s.wishlistDiscountedOnly && !discounted(item.data));
     }

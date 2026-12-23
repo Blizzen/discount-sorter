@@ -32,6 +32,7 @@
       "js": [
         "lib/core.js",
         "lib/stores.js",
+        "lib/money.js",
         "lib/price.js",
         "lib/card.js",
         "lib/order.js",

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Amounts are shown in the currency the page shows, written the same way. Before, a price of €27.50 on amazon.com appeared as $27.50 in the pop-up.
+- Coupons, the drop since you added an item and the 1-year low are also read when Amazon shows prices in another currency.
+- An amount in another currency than the price is ignored, so two currencies are never compared.
+- "$ saved", "Saved at least $" and "$ dropped since added" name the currency of the results on the page.
 - Wishlists: when the price or the drop inside an item changes, the badge is worked out again.
 - Wishlists: a badge that Amazon removes comes back, and one that something else on the page keeps removing is left out.
 - The count in the status line follows when you delete a wishlist item or when Amazon takes results out.

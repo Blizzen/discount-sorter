@@ -39,7 +39,7 @@
     DS.popover.open(button, () => ({
       title: DS.badge.title(d),
       body: DS.badge.explanation(d, store, {
-        yearLow: url ? DS.history.loadYearLow(url) : null,
+        yearLow: url ? DS.history.loadYearLow(url, store, d.currency) : null,
         historyUrl: url,
       }),
     }));
@@ -67,6 +67,7 @@
   }
 
   function filter(items, settings, slot) {
+    showCurrency(items);
     for (const item of items) {
       const v = DS.order.verdict(item.data, settings);
       const hide = v === 'sponsored' || (v === 'filtered' && !settings.dim);
@@ -188,7 +189,7 @@
       },
       el('option', { value: 'amazon' }, "Amazon's order"),
       el('option', { value: 'pct' }, '% off'),
-      el('option', { value: 'saved' }, `${currencySign()} saved`),
+      (c.savedOption = el('option', { value: 'saved' })),
       el('option', { value: 'price' }, 'Price after coupon'),
     );
 
@@ -241,10 +242,11 @@
       'More filters',
     );
 
+    c.savedSign = el('span');
     c.moreBody = el(
       'div',
       { id: moreId, className: 'ds-row ds-more', role: 'group', 'aria-label': 'More filters' },
-      el('label', { className: 'ds-field' }, `Saved at least ${currencySign()}`, minSaved),
+      el('label', { className: 'ds-field' }, 'Saved at least ', c.savedSign, minSaved),
       checkbox('couponsOnly', 'Coupons only'),
       checkbox('dealsOnly', 'Deals only'),
       checkbox('dim', 'Dim instead of hide'),
@@ -336,8 +338,15 @@
     );
   }
 
-  function currencySign() {
-    return state.store && state.store.currency === 'GBP' ? '£' : '$';
+  /** The labels name the currency of the first result with a price: Amazon shows only one. */
+  function showCurrency(items) {
+    const c = state.controls;
+    const first = items.find((i) => i.data.readable);
+    const mark = DS.money.markOf(state.store, first && first.data.currency);
+    const text = `${mark || 'Amount'} saved`;
+    if (c.savedOption.textContent === text) return;
+    c.savedOption.textContent = text;
+    c.savedSign.textContent = mark;
   }
 
   function syncControls() {
