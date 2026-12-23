@@ -7,8 +7,9 @@ const { setupDom, loadLib } = require('../support/dom.js');
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * Made-up extension storage, shared by every tab of a test. Change events arrive a little after
- * the write, as in a browser. failReads and failWrites say how many of the next calls fail.
+ * Made-up extension storage, shared by every tab of a test. As in a browser, calls take effect in
+ * the order they are made, and answers and change events come later. failReads and failWrites say
+ * how many of the next calls fail, hangReads and hangWrites how many are never answered.
  */
 function fakeExtension(settings) {
   const listeners = [];
@@ -17,6 +18,9 @@ function fakeExtension(settings) {
     writes: [],
     failReads: 0,
     failWrites: 0,
+    hangReads: 0,
+    hangWrites: 0,
+    readMs: 0,
     writeMs: 0,
     /** A change made somewhere else, such as the pop-up or another device. */
     change(value, area = 'sync', key = 'settings') {
@@ -34,17 +38,27 @@ function fakeExtension(settings) {
             store.failReads -= 1;
             throw new Error('storage busy');
           }
-          return key in store.data ? { [key]: structuredClone(store.data[key]) } : {};
+          const got = key in store.data ? { [key]: structuredClone(store.data[key]) } : {};
+          if (store.hangReads > 0) {
+            store.hangReads -= 1;
+            await new Promise(() => {});
+          }
+          await wait(store.readMs);
+          return got;
         },
         async set(items) {
           const { settings: value } = structuredClone(items);
-          await wait(store.writeMs);
           if (store.failWrites > 0) {
             store.failWrites -= 1;
             throw new Error('too many writes');
           }
+          if (store.hangWrites > 0) {
+            store.hangWrites -= 1;
+            await new Promise(() => {});
+          }
           store.writes.push(value);
           store.change(value);
+          await wait(store.writeMs);
         },
       },
       onChanged: { addListener: (cb) => listeners.push(cb) },
@@ -85,6 +99,13 @@ async function openTab() {
   const applied = [];
   settings.onChange((s) => applied.push(s));
   return { settings, env, applied };
+}
+
+/** The page is shown again after Back or Forward. */
+function showAgain() {
+  const event = new globalThis.window.Event('pageshow');
+  Object.defineProperty(event, 'persisted', { value: true });
+  globalThis.window.dispatchEvent(event);
 }
 
 beforeEach(() => setupDom());
@@ -150,8 +171,8 @@ test("a page's own writes are not applied to it again", async () => {
 
 test('nothing is written while the stored settings cannot be read', async () => {
   const store = useExtension({ order: 'saved' });
+  store.failReads = 2;
   const { settings } = await openTab();
-  store.failReads = 1;
   const result = await settings.save({ minPct: 20 });
   assert.equal(result.minPct, 20);
   assert.deepEqual(store.writes, []);
@@ -178,19 +199,95 @@ test('a save shows in get() right away', async () => {
   assert.ok(!('unknown' in settings.get()));
 });
 
-test('a slow save cannot overtake a later one', async () => {
+test('a save is written in the same tick, as the pop-up can close right after', async () => {
+  const store = useExtension({ order: 'pct', newerSetting: 1 });
+  const { settings } = await openTab();
+  settings.save({ dim: true });
+  assert.deepEqual(store.data.settings, { order: 'pct', newerSetting: 1, dim: true });
+  settings.save({ compact: true });
+  assert.deepEqual(store.data.settings, {
+    order: 'pct',
+    newerSetting: 1,
+    dim: true,
+    compact: true,
+  });
+});
+
+test('a choice taken back while it is being written ends as chosen last', async () => {
+  const store = useExtension({ order: 'amazon' });
+  const { settings, applied } = await openTab();
+  store.writeMs = 10;
+  await Promise.all([settings.save({ order: 'pct' }), settings.save({ order: 'amazon' })]);
+  await wait(20);
+  assert.deepEqual(store.data.settings, { order: 'amazon' });
+  assert.equal(settings.get().order, 'amazon');
+  assert.deepEqual(applied, []);
+});
+
+test('choosing what is already on its way does not hold on to that choice', async () => {
+  const store = useExtension({ order: 'pct' });
+  const { settings } = await openTab();
+  store.writeMs = 10;
+  await Promise.all([settings.save({ dim: true }), settings.save({ order: 'pct' })]);
+  await wait(20);
+  store.change({ order: 'price', dim: true });
+  await wait(10);
+  assert.equal(settings.get().order, 'price');
+});
+
+test('an older read that comes back late does not undo a choice made here', async () => {
+  const store = useExtension({ order: 'amazon' });
+  const { settings, applied } = await openTab();
+  store.readMs = 20;
+  store.change({ order: 'amazon', dim: true });
+  await wait(10);
+  await settings.save({ order: 'pct' });
+  await settings.save({ minPct: 20 });
+  store.readMs = 0;
+  await wait(60);
+  await settings.save({ compact: true });
+  assert.equal(store.data.settings.order, 'pct');
+  assert.equal(store.data.settings.minPct, 20);
+  assert.equal(settings.get().order, 'pct');
+  assert.ok(applied.every((s) => s.order === 'pct' && s.minPct === 20));
+});
+
+test('a storage call that is never answered does not hold up later ones', async () => {
   const store = useExtension();
   const { settings } = await openTab();
-  store.writeMs = 20;
-  const slow = settings.save({ order: 'pct', dim: true });
+  store.hangWrites = 1;
+  settings.save({ dim: true });
+  await settings.save({ minPct: 40 });
+  assert.deepEqual(store.data.settings, { dim: true, minPct: 40 });
+  store.hangReads = 1;
+  store.change({ dim: true, minPct: 40, order: 'pct' });
+  await wait(10);
+  store.change({ dim: true, minPct: 40, order: 'price' });
+  await wait(10);
+  assert.equal(settings.get().order, 'price');
+  await settings.save({ compact: true });
+  assert.deepEqual(store.data.settings, {
+    dim: true,
+    minPct: 40,
+    order: 'price',
+    compact: true,
+  });
+});
+
+test('after Back or Forward the tab catches up and writes what was not confirmed', async () => {
+  const store = useExtension({ order: 'pct' });
+  const { settings } = await openTab();
+  store.hangWrites = 1;
+  settings.save({ dim: true });
   await wait(5);
-  store.writeMs = 0;
-  await Promise.all([slow, settings.save({ order: 'price' })]);
-  assert.deepEqual(
-    store.writes.map((s) => s.order),
-    ['pct', 'price'],
-  );
+  store.data.settings = { order: 'price' }; // The page got no event for this one.
+  showAgain();
+  await wait(10);
   assert.deepEqual(store.data.settings, { order: 'price', dim: true });
+  assert.equal(settings.get().order, 'price');
+  store.change({ ...store.data.settings, enabled: false });
+  await wait(10);
+  assert.equal(settings.get().enabled, false);
 });
 
 test('a save that changes nothing is not written', async () => {
@@ -202,19 +299,35 @@ test('a save that changes nothing is not written', async () => {
   assert.equal(store.writes.length, 1);
 });
 
-test('a change from elsewhere is applied, with unwritten choices kept on top', async () => {
+test('a refused choice stays, unless the same setting is changed elsewhere later', async () => {
   const store = useExtension();
   const { settings, applied } = await openTab();
   store.failWrites = 1;
-  await settings.save({ minPct: 20 });
+  await settings.save({ minPct: 20, compact: true });
   store.change({ order: 'pct', minPct: 50, newerSetting: 1 });
   await wait(20);
   assert.equal(applied.length, 1);
   assert.equal(applied[0], settings.get());
   assert.equal(applied[0].order, 'pct');
-  assert.equal(applied[0].minPct, 20);
+  assert.equal(applied[0].minPct, 50);
+  assert.equal(applied[0].compact, true);
   await settings.save({ dim: true });
-  assert.deepEqual(store.data.settings, { order: 'pct', minPct: 20, newerSetting: 1, dim: true });
+  assert.deepEqual(store.data.settings, {
+    order: 'pct',
+    minPct: 50,
+    newerSetting: 1,
+    compact: true,
+    dim: true,
+  });
+});
+
+test('a change is applied even when storage cannot be read again', async () => {
+  const store = useExtension();
+  const { settings } = await openTab();
+  store.failReads = 1;
+  store.change({ order: 'pct' });
+  await wait(10);
+  assert.equal(settings.get().order, 'pct');
 });
 
 test('a reset sets every known setting and keeps unknown ones', async () => {
@@ -234,15 +347,18 @@ test('extension storage: reads, writes and reports changes to the settings only'
   assert.deepEqual(await env.readSettings(), { order: 'pct' });
   await wait(10);
 
-  let calls = 0;
-  env.onSettingsChanged(() => (calls += 1));
+  const seen = [];
+  assert.equal(
+    env.onSettingsChanged((value) => seen.push(value)),
+    true,
+  );
   store.change({ order: 'price' }, 'local');
   store.change(1, 'sync', 'other');
   await wait(10);
-  assert.equal(calls, 0);
+  assert.deepEqual(seen, []);
   store.change({ order: 'price' });
   await wait(10);
-  assert.equal(calls, 1);
+  assert.deepEqual(seen, [{ order: 'price' }]);
 
   store.failReads = 1;
   await assert.rejects(env.readSettings());
@@ -257,14 +373,29 @@ test('userscript storage: keeps the settings as JSON text', async () => {
   await env.writeSettings({ order: 'pct' });
   assert.equal(store.text, '{"order":"pct"}');
   assert.deepEqual(await env.readSettings(), { order: 'pct' });
-  env.onSettingsChanged(() => assert.fail('there are no change events here'));
+  assert.equal(
+    env.onSettingsChanged(() => {}),
+    false,
+    'there are no change events here',
+  );
 });
 
-test('userscript storage: damaged text is not overwritten', async () => {
-  const store = useGM('{"order":"pct"');
-  const { settings } = await openTab();
-  assert.equal((await settings.save({ dim: true })).dim, true);
-  assert.equal(store.text, '{"order":"pct"');
+for (const text of ['{"order":"pct"', '', 'undefined', '"text"', '[1]', 'null']) {
+  test(`userscript storage: starts again after damaged text ${JSON.stringify(text)}`, async () => {
+    const store = useGM(text);
+    const { settings } = await openTab();
+    await settings.save({ dim: true });
+    assert.equal(store.text, '{"dim":true}');
+  });
+}
+
+test('extension storage: a stored text or list counts as no settings', async () => {
+  for (const value of ['text', [1, 2]]) {
+    const store = useExtension(value);
+    const { settings } = await openTab();
+    await settings.save({ dim: true });
+    assert.deepEqual(store.data.settings, { dim: true });
+  }
 });
 
 test('a tab that lost its storage, as after an update, keeps its settings', async () => {

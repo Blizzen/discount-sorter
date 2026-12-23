@@ -1,5 +1,6 @@
 // The user's choices, with first-run defaults. Other tabs, the pop-up, other devices and newer
-// versions change the stored settings too, so a save only touches the keys it was given.
+// versions change the stored settings too, so a save puts only the choices made here on top of
+// what is stored. A browser can leave a storage call unanswered, so no call waits for another.
 (function (root) {
   'use strict';
   const DS = (root.DS = root.DS || {});
@@ -45,42 +46,105 @@
   }
 
   let current = { ...DEFAULTS };
-  /** Choices made here that are not in storage yet. */
-  const unsaved = {};
   const listeners = new Set();
-  let queue = Promise.resolve();
 
-  /** Runs storage work one at a time. Storage can be unavailable, for example in private windows. */
-  function enqueue(work) {
-    queue = queue.then(work).catch(() => {});
-    return queue;
+  /** What storage held last. It can be relied on once read, while change events keep it so. */
+  let stored = {};
+  let known = false;
+  let watching = false;
+  /** Choices made here that storage has not confirmed. */
+  const unsaved = {};
+  /** For unsaved choices that were refused: what storage held for them at that time. */
+  const refused = {};
+  /** What the newest write holds, until it is answered. */
+  let sending = null;
+  // Calls are numbered, so a late answer cannot replace a newer one.
+  let reads = 0;
+  let lastRead = 0;
+  let writes = 0;
+  let lastWrite = 0;
+
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+  function forget(key) {
+    delete unsaved[key];
+    delete refused[key];
   }
 
-  /** Takes over what is stored, with the unsaved choices on top, and tells the page if it differs. */
-  async function refresh() {
-    const stored = await DS.env.readSettings();
+  function markRefused() {
+    known = false;
+    for (const key of Object.keys(unsaved)) if (!(key in refused)) refused[key] = stored[key];
+  }
+
+  /** Reads storage and tells the page if that changes a setting. Fails only without a fallback. */
+  async function read(fallback) {
+    const number = ++reads;
+    const before = lastWrite;
+    let value;
+    try {
+      value = await DS.env.readSettings();
+    } catch (err) {
+      if (!fallback) throw err;
+      value = fallback;
+    }
+    // Written meanwhile, so this can be the value from before.
+    if (lastWrite !== before) return read(fallback);
+    if (number < lastRead) return;
+    lastRead = number;
+    stored = value;
+    known = true;
+    // Changed elsewhere after our choice was refused: the later choice wins.
+    for (const key of Object.keys(refused)) if (!same(stored[key], refused[key])) forget(key);
     const next = sanitize({ ...stored, ...unsaved });
-    if (JSON.stringify(next) !== JSON.stringify(current)) {
-      current = next;
-      for (const cb of listeners) DS.safely(() => cb(current));
-    }
-    return stored;
+    if (same(next, current)) return;
+    current = next;
+    for (const cb of listeners) DS.safely(() => cb(current));
   }
 
-  /** Writes the unsaved choices. If reading or writing fails they wait for the next save. */
+  /** Writes the unsaved choices, unless storage has them or is about to. */
   async function write() {
-    const stored = await refresh();
     const batch = { ...unsaved };
-    const keys = Object.keys(batch);
-    if (keys.some((key) => stored[key] !== batch[key])) {
-      await DS.env.writeSettings({ ...stored, ...batch });
+    const next = { ...stored, ...batch };
+    if (same(next, sending || stored)) {
+      if (!sending) Object.keys(batch).forEach(forget);
+      return;
     }
-    // A choice made during the write stays for the next one.
-    for (const key of keys) if (unsaved[key] === batch[key]) delete unsaved[key];
+    const number = ++writes;
+    sending = next;
+    try {
+      await DS.env.writeSettings(next);
+    } catch {
+      // An older write does not matter: a newer one holds its choices too.
+      if (number === writes) {
+        sending = null;
+        markRefused();
+      }
+      return;
+    }
+    const newest = number === writes;
+    if (newest) sending = null;
+    if (number < lastWrite) return;
+    lastWrite = number;
+    stored = { ...stored, ...batch };
+    for (const key of Object.keys(unsaved)) {
+      if (newest && unsaved[key] === next[key]) forget(key);
+      else if (key in refused) refused[key] = next[key];
+    }
+  }
+
+  /** Writes at once if it can: the page or pop-up may close right after the choice. */
+  async function sync() {
+    try {
+      if (!known || !watching) await read();
+      await write();
+    } catch {
+      // Storage cannot be read, so it is left alone. The choices wait for the next save.
+    }
+    return current;
   }
 
   async function load() {
-    await enqueue(refresh);
+    await read().catch(() => {});
     return current;
   }
 
@@ -88,22 +152,31 @@
     return current;
   }
 
-  async function save(partial) {
+  function save(partial) {
     current = sanitize({ ...current, ...partial });
     for (const key of Object.keys({ ...partial })) {
-      if (Object.hasOwn(DEFAULTS, key)) unsaved[key] = current[key];
+      if (!Object.hasOwn(DEFAULTS, key)) continue;
+      unsaved[key] = current[key];
+      delete refused[key];
     }
-    await enqueue(write);
-    return current;
+    return sync();
   }
 
   function onChange(callback) {
     listeners.add(callback);
   }
 
-  /** Reads storage again on every change, so a late event about an older write does nothing. */
   function watch() {
-    DS.env.onSettingsChanged(() => enqueue(refresh));
+    // Storage is read again, because the event can be a late one about an older write.
+    watching = DS.env.onSettingsChanged(read);
+    // While a page is kept for Back and Forward it gets no events, and Firefox never answers its
+    // storage calls.
+    window.addEventListener('pageshow', (event) => {
+      if (!event.persisted) return;
+      if (known) markRefused();
+      sending = null;
+      sync();
+    });
   }
 
   DS.settings = { DEFAULTS, ORDERS, WISHLIST_ORDERS, sanitize, load, get, save, onChange, watch };

@@ -27,6 +27,8 @@
 
   async function main() {
     render(await DS.settings.load());
+    DS.settings.watch();
+    DS.settings.onChange(render);
     for (const key of CHECKS) {
       $(key).addEventListener('change', () => update({ [key]: $(key).checked }));
     }

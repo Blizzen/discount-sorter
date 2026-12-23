@@ -17,17 +17,28 @@
     return typeof GM !== 'undefined' && GM && typeof GM.getValue === 'function' ? GM : null;
   }
 
+  /** What is stored, or no settings if it was never settings, such as damaged text. */
+  function asSettings(value) {
+    if (typeof value === 'string') {
+      try {
+        value = JSON.parse(value);
+      } catch {
+        return {};
+      }
+    }
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  }
+
   /** The stored settings as they are. Fails if they cannot be read, so nobody saves over them. */
   async function readSettings() {
     const api = extensionApi();
     if (api) {
       const got = await api.storage.sync.get(KEY);
-      return (got && got[KEY]) || {};
+      return asSettings(got && got[KEY]);
     }
     const g = gm();
     if (g) {
-      const raw = await g.getValue(KEY, '{}');
-      return (typeof raw === 'string' ? JSON.parse(raw) : raw) || {};
+      return asSettings(await g.getValue(KEY, '{}'));
     }
     // The extension was updated or removed while the page stayed open.
     throw new Error('No settings storage');
@@ -44,13 +55,17 @@
     await g.setValue(KEY, JSON.stringify(value));
   }
 
-  /** Calls back when the stored settings change, also after this page's own writes. */
+  /**
+   * Calls back with the new settings when they change, also after this page's own writes.
+   * Returns whether there are such events: a userscript has none.
+   */
   function onSettingsChanged(callback) {
     const api = extensionApi();
-    if (!api || !api.storage.onChanged) return;
+    if (!api || !api.storage.onChanged) return false;
     api.storage.onChanged.addListener((changes, area) => {
-      if (area === 'sync' && changes[KEY]) callback();
+      if (area === 'sync' && changes[KEY]) callback(asSettings(changes[KEY].newValue));
     });
+    return true;
   }
 
   /**
