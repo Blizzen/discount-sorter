@@ -56,11 +56,12 @@
   /** The address that says which search this is, without tracking parts, in a fixed order. */
   function here() {
     const u = new URL(location.href);
-    for (const key of [...u.searchParams.keys()]) {
-      if (TRACKING.test(key)) u.searchParams.delete(key);
-    }
     u.searchParams.sort();
-    return u.pathname.replace(/\/(?:ref=[^/]*)?$/, '') + '?' + u.searchParams;
+    // As text, because a Firefox add-on cannot loop over searchParams.
+    const parts = String(u.searchParams)
+      .split('&')
+      .filter((part) => !TRACKING.test(part.split('=')[0]));
+    return u.pathname.replace(/\/(?:ref=[^/]*)?$/, '') + '?' + parts.join('&');
   }
 
   /**
