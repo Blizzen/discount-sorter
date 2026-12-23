@@ -76,7 +76,8 @@
       if (n.nodeType !== 1 || isHidden(n)) return;
       const block = BLOCK_TAGS.has(n.tagName);
       if (block) out += ' ';
-      for (const child of n.childNodes) walk(child);
+      // Not childNodes: looping over that takes much longer in Chrome.
+      for (let child = n.firstChild; child; child = child.nextSibling) walk(child);
       if (block) out += ' ';
     };
     walk(node);
