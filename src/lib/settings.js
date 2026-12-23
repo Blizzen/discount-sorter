@@ -1,4 +1,5 @@
-// The user's choices, with first-run defaults. Loaded once, saved on every change.
+// The user's choices, with first-run defaults. Other tabs, the pop-up, other devices and newer
+// versions change the stored settings too, so a save only touches the keys it was given.
 (function (root) {
   'use strict';
   const DS = (root.DS = root.DS || {});
@@ -44,14 +45,42 @@
   }
 
   let current = { ...DEFAULTS };
+  /** Choices made here that are not in storage yet. */
+  const unsaved = {};
   const listeners = new Set();
+  let queue = Promise.resolve();
+
+  /** Runs storage work one at a time. Storage can be unavailable, for example in private windows. */
+  function enqueue(work) {
+    queue = queue.then(work).catch(() => {});
+    return queue;
+  }
+
+  /** Takes over what is stored, with the unsaved choices on top, and tells the page if it differs. */
+  async function refresh() {
+    const stored = await DS.env.readSettings();
+    const next = sanitize({ ...stored, ...unsaved });
+    if (JSON.stringify(next) !== JSON.stringify(current)) {
+      current = next;
+      for (const cb of listeners) DS.safely(() => cb(current));
+    }
+    return stored;
+  }
+
+  /** Writes the unsaved choices. If reading or writing fails they wait for the next save. */
+  async function write() {
+    const stored = await refresh();
+    const batch = { ...unsaved };
+    const keys = Object.keys(batch);
+    if (keys.some((key) => stored[key] !== batch[key])) {
+      await DS.env.writeSettings({ ...stored, ...batch });
+    }
+    // A choice made during the write stays for the next one.
+    for (const key of keys) if (unsaved[key] === batch[key]) delete unsaved[key];
+  }
 
   async function load() {
-    try {
-      current = sanitize(await DS.env.readSettings());
-    } catch {
-      current = { ...DEFAULTS };
-    }
+    await enqueue(refresh);
     return current;
   }
 
@@ -61,11 +90,10 @@
 
   async function save(partial) {
     current = sanitize({ ...current, ...partial });
-    try {
-      await DS.env.writeSettings(current);
-    } catch {
-      // Storage can be unavailable in private windows; the choice still applies to this page.
+    for (const key of Object.keys({ ...partial })) {
+      if (Object.hasOwn(DEFAULTS, key)) unsaved[key] = current[key];
     }
+    await enqueue(write);
     return current;
   }
 
@@ -73,13 +101,9 @@
     listeners.add(callback);
   }
 
+  /** Reads storage again on every change, so a late event about an older write does nothing. */
   function watch() {
-    DS.env.onSettingsChanged((value) => {
-      const next = sanitize(value);
-      if (JSON.stringify(next) === JSON.stringify(current)) return;
-      current = next;
-      for (const cb of listeners) DS.safely(() => cb(current));
-    });
+    DS.env.onSettingsChanged(() => enqueue(refresh));
   }
 
   DS.settings = { DEFAULTS, ORDERS, WISHLIST_ORDERS, sanitize, load, get, save, onChange, watch };

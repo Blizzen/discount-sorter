@@ -1,0 +1,278 @@
+'use strict';
+
+const { test, beforeEach, afterEach } = require('node:test');
+const assert = require('node:assert/strict');
+const { setupDom, loadLib } = require('../support/dom.js');
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Made-up extension storage, shared by every tab of a test. Change events arrive a little after
+ * the write, as in a browser. failReads and failWrites say how many of the next calls fail.
+ */
+function fakeExtension(settings) {
+  const listeners = [];
+  const store = {
+    data: settings ? { settings } : {},
+    writes: [],
+    failReads: 0,
+    failWrites: 0,
+    writeMs: 0,
+    /** A change made somewhere else, such as the pop-up or another device. */
+    change(value, area = 'sync', key = 'settings') {
+      if (area === 'sync') store.data[key] = value;
+      setTimeout(() => {
+        for (const cb of listeners) cb({ [key]: { newValue: structuredClone(value) } }, area);
+      }, 3);
+    },
+  };
+  store.api = {
+    storage: {
+      sync: {
+        async get(key) {
+          if (store.failReads > 0) {
+            store.failReads -= 1;
+            throw new Error('storage busy');
+          }
+          return key in store.data ? { [key]: structuredClone(store.data[key]) } : {};
+        },
+        async set(items) {
+          const { settings: value } = structuredClone(items);
+          await wait(store.writeMs);
+          if (store.failWrites > 0) {
+            store.failWrites -= 1;
+            throw new Error('too many writes');
+          }
+          store.writes.push(value);
+          store.change(value);
+        },
+      },
+      onChanged: { addListener: (cb) => listeners.push(cb) },
+    },
+  };
+  return store;
+}
+
+/** Made-up script manager storage: text values and no change events. */
+function fakeGM(text) {
+  const store = { text };
+  store.api = {
+    getValue: async (key, fallback) => (store.text === undefined ? fallback : store.text),
+    setValue: async (key, value) => {
+      store.text = value;
+    },
+  };
+  return store;
+}
+
+function useExtension(settings) {
+  const store = fakeExtension(settings);
+  globalThis.browser = store.api;
+  return store;
+}
+
+function useGM(text) {
+  const store = fakeGM(text);
+  globalThis.GM = store.api;
+  return store;
+}
+
+/** A tab: its own copy of the scripts, started as main.js does. applied lists what it was told. */
+async function openTab() {
+  const { settings, env } = loadLib();
+  await settings.load();
+  settings.watch();
+  const applied = [];
+  settings.onChange((s) => applied.push(s));
+  return { settings, env, applied };
+}
+
+beforeEach(() => setupDom());
+
+afterEach(() => {
+  delete globalThis.browser;
+  delete globalThis.chrome;
+  delete globalThis.GM;
+});
+
+test('a save keeps settings and values only a newer version knows', async () => {
+  const store = useExtension({ order: 'somethingNew', newerSetting: { a: 1 }, tipSeen: true });
+  const { settings } = await openTab();
+  assert.equal(settings.get().order, 'amazon');
+  await settings.save({ compact: true });
+  assert.deepEqual(store.data.settings, {
+    order: 'somethingNew',
+    newerSetting: { a: 1 },
+    tipSeen: true,
+    compact: true,
+  });
+  await settings.save({ order: 'amazon' });
+  assert.equal(store.data.settings.order, 'amazon', 'changed here, so it is replaced');
+});
+
+test('userscript: a tab opened earlier does not undo what another tab chose', async () => {
+  const store = useGM();
+  const first = await openTab();
+  const second = await openTab();
+  await first.settings.save({ order: 'pct', tipSeen: true });
+  await second.settings.save({ moreOpen: true });
+  assert.deepEqual(JSON.parse(store.text), { order: 'pct', tipSeen: true, moreOpen: true });
+  assert.equal(second.settings.get().order, 'pct');
+  assert.equal(second.applied.length, 1, 'the page is told about the choice from the other tab');
+});
+
+test('a failed read at startup does not replace stored choices with defaults', async () => {
+  const store = useExtension({ order: 'saved', minPct: 30, tipSeen: true });
+  store.failReads = 1;
+  const { settings, applied } = await openTab();
+  assert.deepEqual(settings.get(), settings.DEFAULTS);
+  const result = await settings.save({ moreOpen: true });
+  assert.deepEqual(store.data.settings, {
+    order: 'saved',
+    minPct: 30,
+    tipSeen: true,
+    moreOpen: true,
+  });
+  assert.equal(result.order, 'saved');
+  assert.deepEqual(applied, [result], 'the page gets the stored choices once they can be read');
+});
+
+test("a page's own writes are not applied to it again", async () => {
+  const store = useExtension();
+  const { settings, applied } = await openTab();
+  await settings.save({ order: 'pct' });
+  await settings.save({ order: 'price' });
+  await wait(20);
+  assert.equal(store.writes.length, 2);
+  assert.deepEqual(applied, []);
+  assert.equal(settings.get().order, 'price');
+});
+
+test('nothing is written while the stored settings cannot be read', async () => {
+  const store = useExtension({ order: 'saved' });
+  const { settings } = await openTab();
+  store.failReads = 1;
+  const result = await settings.save({ minPct: 20 });
+  assert.equal(result.minPct, 20);
+  assert.deepEqual(store.writes, []);
+  await settings.save({ dim: true });
+  assert.deepEqual(store.data.settings, { order: 'saved', minPct: 20, dim: true });
+});
+
+test('a choice whose write failed is written with the next save', async () => {
+  const store = useExtension();
+  const { settings } = await openTab();
+  store.failWrites = 1;
+  assert.equal((await settings.save({ minPct: 20 })).minPct, 20);
+  assert.deepEqual(store.data, {});
+  await settings.save({ dim: true });
+  assert.deepEqual(store.data.settings, { minPct: 20, dim: true });
+});
+
+test('a save shows in get() right away', async () => {
+  useExtension({ minPct: 10 });
+  const { settings } = await openTab();
+  const saving = settings.save({ minPct: 200, unknown: 1 });
+  assert.equal(settings.get().minPct, 95);
+  assert.equal(await saving, settings.get());
+  assert.ok(!('unknown' in settings.get()));
+});
+
+test('a slow save cannot overtake a later one', async () => {
+  const store = useExtension();
+  const { settings } = await openTab();
+  store.writeMs = 20;
+  const slow = settings.save({ order: 'pct', dim: true });
+  await wait(5);
+  store.writeMs = 0;
+  await Promise.all([slow, settings.save({ order: 'price' })]);
+  assert.deepEqual(
+    store.writes.map((s) => s.order),
+    ['pct', 'price'],
+  );
+  assert.deepEqual(store.data.settings, { order: 'price', dim: true });
+});
+
+test('a save that changes nothing is not written', async () => {
+  const store = useExtension({ order: 'pct' });
+  const { settings } = await openTab();
+  await settings.save({ order: 'pct' });
+  assert.equal(store.writes.length, 0);
+  await Promise.all([settings.save({ minPct: 20 }), settings.save({ minPct: 20 })]);
+  assert.equal(store.writes.length, 1);
+});
+
+test('a change from elsewhere is applied, with unwritten choices kept on top', async () => {
+  const store = useExtension();
+  const { settings, applied } = await openTab();
+  store.failWrites = 1;
+  await settings.save({ minPct: 20 });
+  store.change({ order: 'pct', minPct: 50, newerSetting: 1 });
+  await wait(20);
+  assert.equal(applied.length, 1);
+  assert.equal(applied[0], settings.get());
+  assert.equal(applied[0].order, 'pct');
+  assert.equal(applied[0].minPct, 20);
+  await settings.save({ dim: true });
+  assert.deepEqual(store.data.settings, { order: 'pct', minPct: 20, newerSetting: 1, dim: true });
+});
+
+test('a reset sets every known setting and keeps unknown ones', async () => {
+  const store = useExtension({ order: 'somethingNew', minPct: 30, newerSetting: 1 });
+  const { settings } = await openTab();
+  await settings.save({ ...settings.DEFAULTS });
+  assert.deepEqual(store.data.settings, { ...settings.DEFAULTS, newerSetting: 1 });
+});
+
+test('extension storage: reads, writes and reports changes to the settings only', async () => {
+  const store = fakeExtension();
+  globalThis.chrome = store.api;
+  const { env } = loadLib();
+  assert.deepEqual(await env.readSettings(), {});
+  await env.writeSettings({ order: 'pct' });
+  assert.deepEqual(store.data, { settings: { order: 'pct' } });
+  assert.deepEqual(await env.readSettings(), { order: 'pct' });
+  await wait(10);
+
+  let calls = 0;
+  env.onSettingsChanged(() => (calls += 1));
+  store.change({ order: 'price' }, 'local');
+  store.change(1, 'sync', 'other');
+  await wait(10);
+  assert.equal(calls, 0);
+  store.change({ order: 'price' });
+  await wait(10);
+  assert.equal(calls, 1);
+
+  store.failReads = 1;
+  await assert.rejects(env.readSettings());
+  store.failWrites = 1;
+  await assert.rejects(env.writeSettings({}));
+});
+
+test('userscript storage: keeps the settings as JSON text', async () => {
+  const store = useGM();
+  const { env } = loadLib();
+  assert.deepEqual(await env.readSettings(), {});
+  await env.writeSettings({ order: 'pct' });
+  assert.equal(store.text, '{"order":"pct"}');
+  assert.deepEqual(await env.readSettings(), { order: 'pct' });
+  env.onSettingsChanged(() => assert.fail('there are no change events here'));
+});
+
+test('userscript storage: damaged text is not overwritten', async () => {
+  const store = useGM('{"order":"pct"');
+  const { settings } = await openTab();
+  assert.equal((await settings.save({ dim: true })).dim, true);
+  assert.equal(store.text, '{"order":"pct"');
+});
+
+test('a tab that lost its storage, as after an update, keeps its settings', async () => {
+  useExtension({ order: 'pct' });
+  const { settings, applied } = await openTab();
+  delete globalThis.browser;
+  const result = await settings.save({ dim: true });
+  assert.equal(result.order, 'pct');
+  assert.equal(result.dim, true);
+  assert.deepEqual(applied, []);
+});

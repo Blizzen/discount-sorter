@@ -17,6 +17,7 @@
     return typeof GM !== 'undefined' && GM && typeof GM.getValue === 'function' ? GM : null;
   }
 
+  /** The stored settings as they are. Fails if they cannot be read, so nobody saves over them. */
   async function readSettings() {
     const api = extensionApi();
     if (api) {
@@ -26,13 +27,10 @@
     const g = gm();
     if (g) {
       const raw = await g.getValue(KEY, '{}');
-      try {
-        return typeof raw === 'string' ? JSON.parse(raw) : raw || {};
-      } catch {
-        return {};
-      }
+      return (typeof raw === 'string' ? JSON.parse(raw) : raw) || {};
     }
-    return {};
+    // The extension was updated or removed while the page stayed open.
+    throw new Error('No settings storage');
   }
 
   async function writeSettings(value) {
@@ -42,15 +40,16 @@
       return;
     }
     const g = gm();
-    if (g) await g.setValue(KEY, JSON.stringify(value));
+    if (!g) throw new Error('No settings storage');
+    await g.setValue(KEY, JSON.stringify(value));
   }
 
-  /** Calls back with the new settings when another tab or the toolbar pop-up changes them. */
+  /** Calls back when the stored settings change, also after this page's own writes. */
   function onSettingsChanged(callback) {
     const api = extensionApi();
     if (!api || !api.storage.onChanged) return;
     api.storage.onChanged.addListener((changes, area) => {
-      if (area === 'sync' && changes[KEY]) callback(changes[KEY].newValue || {});
+      if (area === 'sync' && changes[KEY]) callback();
     });
   }
 
