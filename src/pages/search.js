@@ -7,6 +7,9 @@
   const SLOT_SEL = '.s-main-slot';
   const PROMO_TEXT =
     /^(Sponsored|Editorial recommendations|Top rated from our brands|Amazon brands|Brands related to your search|Featured from our brands|Related brands|Shop by brand)\b/i;
+  // A badge that the page removes this often, each time this soon, is not put back again.
+  const MAX_REPEATS = 10;
+  const QUICK_MS = 800;
   const PAGER_SEL = '.s-pagination-strip, .s-pagination-container, a.s-pagination-next';
 
   const state = {
@@ -67,9 +70,9 @@
     let entry = state.data.get(card);
     if (entry && (entry.complete || !complete) && !state.stale.has(card)) return entry;
     const d = DS.card.readSearchCard(card, state.store);
-    const key = JSON.stringify(d);
+    const key = DS.badge.factsKey(d);
     if (entry && entry.key === key) entry.complete = complete;
-    else entry = { d, key, complete, compact: null };
+    else entry = { d, key, complete, compact: null, placedAt: 0, repeats: 0, gaveUp: false };
     state.data.set(card, entry);
     state.stale.delete(card);
     return entry;
@@ -80,17 +83,30 @@
     return entry ? entry.d.sponsored : DS.card.isSponsored(card);
   }
 
+  /**
+   * Whether to put back a badge that is gone. If the page takes it away each time at once, this
+   * stops after a while, until the page has left the badge alone for a moment.
+   */
+  function mayPutBack(entry) {
+    const quick = Date.now() - entry.placedAt < QUICK_MS;
+    if (!quick && !entry.gaveUp) entry.repeats = 0;
+    entry.gaveUp = quick && entry.repeats >= MAX_REPEATS;
+    if (!entry.gaveUp) entry.repeats += 1;
+    return !entry.gaveUp;
+  }
+
   function processCard(card, s) {
     const entry = entryFor(card);
     if (card.dataset.dsPage && DS.scan) DS.scan.addTag(card);
     const row = card.querySelector('.ds-badges');
-    if (!row || entry.compact !== s.compact) {
+    if (entry.compact !== s.compact || (!row && mayPutBack(entry))) {
       const d = entry.d;
       DS.badge.placeRow(
         card,
         DS.badge.buildRow(d, s, state.store, (b) => openDetails(b, d)),
       );
       entry.compact = s.compact;
+      entry.placedAt = Date.now();
     }
     return entry.d;
   }
@@ -489,7 +505,8 @@
   function markStale(records) {
     let found = false;
     for (const r of records) {
-      const card = r.target.nodeType === 1 && r.target.closest(DS.card.CARD_SEL);
+      const target = r.target.nodeType === 1 ? r.target : r.target.parentElement;
+      const card = target && target.closest(DS.card.CARD_SEL);
       if (!card || !state.data.has(card)) continue;
       state.stale.add(card);
       found = true;
@@ -529,8 +546,19 @@
   }
 
   function resume() {
-    if (state.observer) {
-      state.observer.observe(document.documentElement, { childList: true, subtree: true });
+    if (!state.observer) return;
+    state.observer.observe(document.documentElement, { childList: true, subtree: true });
+    // Inside the list, Amazon can also change the text of a price, or show another one that was
+    // there but hidden. A new list element is watched from the apply() that its arrival causes.
+    const s = slot();
+    if (s) {
+      state.observer.observe(s, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ['class', 'style', 'hidden'],
+      });
     }
   }
 
