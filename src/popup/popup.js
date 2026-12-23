@@ -12,7 +12,7 @@
   }
 
   let timer = null;
-  function saved(text) {
+  function say(text) {
     $('saved').textContent = text;
     clearTimeout(timer);
     timer = setTimeout(() => {
@@ -20,9 +20,19 @@
     }, 2500);
   }
 
-  async function update(partial) {
+  /** Whether the choices are in storage. The browser can refuse a write. */
+  async function isStored(partial) {
+    const stored = await DS.env.readSettings().catch(() => ({}));
+    return Object.keys(partial).every((key) => stored[key] === partial[key]);
+  }
+
+  let updates = 0;
+  async function update(partial, done = 'Saved.') {
+    const number = ++updates;
     render(await DS.settings.save(partial));
-    saved('Saved.');
+    const ok = await isStored(partial);
+    // Only the newest choice counts: it can have replaced this one.
+    if (number === updates) say(ok ? done : 'Could not save. Try again in a minute.');
   }
 
   async function main() {
@@ -33,10 +43,9 @@
       $(key).addEventListener('change', () => update({ [key]: $(key).checked }));
     }
     $('order').addEventListener('change', () => update({ order: $('order').value }));
-    $('reset').addEventListener('click', async () => {
-      render(await DS.settings.save({ ...DS.settings.DEFAULTS }));
-      saved('Back to first-run settings.');
-    });
+    $('reset').addEventListener('click', () =>
+      update({ ...DS.settings.DEFAULTS }, 'Back to first-run settings.'),
+    );
     const api = typeof browser !== 'undefined' ? browser : chrome;
     $('version').textContent = 'Version ' + api.runtime.getManifest().version + '.';
   }

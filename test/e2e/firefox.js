@@ -155,6 +155,10 @@ async function launchAddon(resolve) {
 
     return {
       run,
+      goto: (address) =>
+        send('browsingContext.navigate', { context, url: address, wait: 'complete' }),
+      /** Goes back or forward by a number of pages. */
+      go: (delta) => send('browsingContext.traverseHistory', { context, delta }),
       reload: () => send('browsingContext.reload', { context, wait: 'complete' }),
       /** The text of the first match, or null. */
       text: (selector) => run((s) => document.querySelector(s)?.textContent ?? null, selector),

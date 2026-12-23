@@ -81,6 +81,44 @@ test('search: the order is kept after a reload', async () => {
   ).toBe('B0TEST0003');
 });
 
+test('search: settings are saved after Back and Forward', async () => {
+  const page = await open(SEARCH, '.ds-strip');
+  await page.goto('https://www.amazon.com/s?k=second');
+  await shows(page, '.ds-strip', /./);
+  const at = (search) =>
+    expect.poll(() => page.run(() => location.search), { timeout: 20000 }).toBe(search);
+  await page.go(-1);
+  await at('?k=desk+lamp');
+  // Leaves while the write is under way. Firefox keeps the page, but never answers that write.
+  await page.run(() => {
+    window.addEventListener('pageshow', (event) => {
+      document.title = event.persisted ? 'kept' : 'new';
+    });
+    const order = document.querySelector('.ds-strip select');
+    order.value = 'pct';
+    order.dispatchEvent(new Event('change'));
+    history.forward();
+  });
+  await at('?k=second');
+  await page.go(-1);
+  await at('?k=desk+lamp');
+  await expect.poll(() => page.text('title'), { timeout: 20000 }).toBe('kept');
+  await page.click('.ds-strip label', 'Hide sponsored');
+  await expect
+    .poll(async () => {
+      await page.reload();
+      await shows(page, '.ds-strip', /./);
+      return page.run(() => {
+        const strip = document.querySelector('.ds-strip');
+        return [
+          strip.querySelector('select').value,
+          strip.querySelector('[type=checkbox]').checked,
+        ];
+      });
+    })
+    .toEqual(['pct', false]);
+});
+
 test('product page: the card explains the price', async () => {
   const page = await open('https://www.amazon.com/dp/B0TEST0002', '.ds-card-summary');
   await shows(page, '.ds-card-summary', new RegExp(`${M}33% vs Typical`));

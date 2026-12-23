@@ -23,6 +23,7 @@
     observer: null,
     strip: null,
     controls: {},
+    numbers: {}, // the numbers the boxes stand for
     lastStatus: '',
     started: false,
   };
@@ -177,18 +178,41 @@
     return el('label', { className: 'ds-check' }, input, ' ', label);
   }
 
+  /** Shows the number in use, which can differ from the one typed, such as 95 for 200. */
+  function showNumber(key) {
+    const number = DS.settings.get()[key];
+    state.numbers[key] = number;
+    state.controls[key].value = number || '';
+  }
+
+  /**
+   * A held arrow key changes the box many times a second, and a browser allows about 120 writes a
+   * minute. So the number is saved once it settles, or at once when the box loses focus.
+   */
   function numberInput(key, attrs) {
     const input = el('input', { type: 'number', inputmode: 'decimal', ...attrs });
+    let timer = null;
+    let typing = false;
     const commit = () => {
+      if (timer === null) return;
+      clearTimeout(timer);
+      timer = null;
       DS.settings.save({ [key]: input.value === '' ? 0 : Number(input.value) });
+      if (typing) state.numbers[key] = DS.settings.get()[key];
+      else showNumber(key);
       apply();
     };
-    input.addEventListener('change', () => {
+    const changed = (event) => {
+      typing = event.type === 'input';
+      clearTimeout(timer);
+      timer = setTimeout(commit, 400);
+    };
+    input.addEventListener('input', changed);
+    input.addEventListener('change', changed);
+    input.addEventListener('blur', () => {
+      typing = false;
       commit();
-      // Show the number in use, which can differ from the one typed, such as 95 for 200.
-      input.value = DS.settings.get()[key] || '';
     });
-    input.addEventListener('input', DS.debounce(commit, 400));
     state.controls[key] = input;
     return input;
   }
@@ -368,9 +392,9 @@
     const c = state.controls;
     if (!c.order) return;
     c.order.value = s.order;
-    if (document.activeElement !== c.minPct) c.minPct.value = s.minPct ? String(s.minPct) : '';
-    if (document.activeElement !== c.minSaved) {
-      c.minSaved.value = s.minSaved ? String(s.minSaved) : '';
+    for (const key of ['minPct', 'minSaved']) {
+      // What is being typed stays, unless the setting was changed elsewhere.
+      if (document.activeElement !== c[key] || s[key] !== state.numbers[key]) showNumber(key);
     }
     for (const key of ['hideSponsored', 'couponsOnly', 'dealsOnly', 'dim']) c[key].checked = s[key];
     c.moreBody.hidden = !s.moreOpen;
