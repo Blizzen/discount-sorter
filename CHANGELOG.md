@@ -17,7 +17,6 @@
 - "Load the whole list" no longer says that the whole list is loaded when Amazon answers with an error page. You can try again.
 - When you cancel and start loading again at once, there is still at least a second between two requests.
 - When Amazon sends a request on to another site, the request ends there. It used to follow.
-- Results are read faster.
 - An unexpected error is written to the browser's console, so that you can add it to a problem report. Nothing is sent anywhere.
 
 ## 1.0.1 (2026-12-23)
