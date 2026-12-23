@@ -198,28 +198,28 @@ for (const p of PRODUCTS) {
 }
 
 test('real product page: the blank screen reader price falls back to the split parts', () => {
-  const { DS } = open('product-us-coupon.html', 'https://www.amazon.com/dp/B08FYNN55Z');
+  const { DS, US } = open('product-us-coupon.html', 'https://www.amazon.com/dp/B08FYNN55Z');
   const pay = globalThis.document.querySelector(
     '#corePriceDisplay_desktop_feature_div .priceToPay',
   );
   assert.equal(pay.querySelector('.a-offscreen').textContent.trim(), '');
-  assert.equal(DS.money.amountOf(pay), 9.99);
+  assert.equal(DS.money.readPrice(pay, US).amount, 9.99);
 });
 
 test('real bot wall counts as a captcha for the scan and the 1-year low', async () => {
-  const { DS } = open('bot-wall.html', 'https://www.amazon.com/s?k=earbuds&page=2');
+  const { DS, US } = open('bot-wall.html', 'https://www.amazon.com/s?k=earbuds&page=2');
   assert.equal(DS.history.blockedReason(globalThis.document, globalThis.location.href), 'captcha');
   const html = fs.readFileSync(path.join(realDir, 'bot-wall.html'), 'utf8');
   DS.env.fetchSameOrigin = async (url) => ({ ok: true, url, text: html });
-  const result = await DS.history.loadYearLow('https://www.amazon.com/dp/B0HPKHYNHK');
+  const result = await DS.history.loadYearLow('https://www.amazon.com/dp/B0HPKHYNHK', US);
   assert.deepEqual(result, { status: 'blocked' });
 });
 
 test('an error page with no product is not read as "no 1-year low"', async () => {
-  const { DS } = open('search-us-cables.html', 'https://www.amazon.com/s?k=usb+c+cable');
+  const { DS, US } = open('search-us-cables.html', 'https://www.amazon.com/s?k=usb+c+cable');
   const html =
     '<!doctype html><html><body><p>We&#39;re sorry. An error occurred when we tried to process your request.</p></body></html>';
   DS.env.fetchSameOrigin = async (url) => ({ ok: true, url, text: html });
-  const result = await DS.history.loadYearLow('https://www.amazon.com/dp/B0ERROR001');
+  const result = await DS.history.loadYearLow('https://www.amazon.com/dp/B0ERROR001', US);
   assert.deepEqual(result, { status: 'error' });
 });

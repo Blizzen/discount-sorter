@@ -59,7 +59,7 @@
     DS.popover.open(button, () => ({
       title: DS.badge.title(d),
       body: DS.badge.explanation(d, store, {
-        yearLow: url ? DS.history.loadYearLow(url) : null,
+        yearLow: url ? DS.history.loadYearLow(url, store, d.currency) : null,
         historyUrl: url,
       }),
     }));

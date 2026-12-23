@@ -52,7 +52,7 @@
   }
 
   function explanation(d) {
-    const m = (n) => DS.badge.money(n, state.store);
+    const m = (n) => DS.badge.money(n, d, state.store);
     const parts = [];
     if (d.drop && d.drop.pct > 0) {
       const now = d.price != null ? ` It costs ${m(d.price)} now` : '';
@@ -72,7 +72,11 @@
       body: explanation(d).concat(
         url
           ? [
-              DS.badge.yearLowLine(d, state.store, DS.history.loadYearLow(url)),
+              DS.badge.yearLowLine(
+                d,
+                state.store,
+                DS.history.loadYearLow(url, state.store, d.currency),
+              ),
               el(
                 'p',
                 null,

@@ -50,50 +50,57 @@
   // Which reference wins when a card shows more than one.
   const REF_PRIORITY = ['typical', 'was', 'list', 'rrp', 'low30'];
 
-  const { MONEY, parseAmount, roundCents } = DS.money;
   const PCT = String.raw`(\d{1,2}(?:\.\d+)?)\s?%`;
   const WORD = String.raw`(?:coupon|voucher)`;
 
-  const COUPON_PATTERNS = [
-    {
-      kind: 'final',
-      re: new RegExp(String.raw`you pay\s*(${MONEY})\s*with\s+(?:a\s+|the\s+)?${WORD}`, 'i'),
-    },
-    { kind: 'pct', re: new RegExp(String.raw`${PCT}\s*off\s+${WORD}\s+applied`, 'i') },
-    { kind: 'pct', re: new RegExp(String.raw`${PCT}\s+${WORD}\s+applied`, 'i') },
-    { kind: 'amount', re: new RegExp(String.raw`(${MONEY})\s*off\s+${WORD}\s+applied`, 'i') },
-    { kind: 'amount', re: new RegExp(String.raw`(${MONEY})\s+${WORD}\s+applied`, 'i') },
-    {
-      kind: 'pct',
-      re: new RegExp(
-        String.raw`save\s+(?:an\s+extra\s+)?${PCT}\s*(?:with|on)\s+(?:a\s+|the\s+)?${WORD}`,
-        'i',
-      ),
-    },
-    {
-      kind: 'amount',
-      re: new RegExp(
-        String.raw`save\s+(?:an\s+extra\s+)?(${MONEY})\s*(?:with|on)\s+(?:a\s+|the\s+)?${WORD}`,
-        'i',
-      ),
-    },
-    { kind: 'pct', re: new RegExp(String.raw`apply\s+${PCT}\s*(?:off\s+)?${WORD}`, 'i') },
-    { kind: 'amount', re: new RegExp(String.raw`apply\s+(${MONEY})\s*(?:off\s+)?${WORD}`, 'i') },
-    { kind: 'pct', re: new RegExp(String.raw`${PCT}\s*off\s+(?:with\s+)?${WORD}`, 'i') },
-    { kind: 'amount', re: new RegExp(String.raw`(${MONEY})\s*off\s+(?:with\s+)?${WORD}`, 'i') },
-  ];
+  /** Every coupon wording, for amounts that match the pattern MONEY. */
+  function couponPatterns(MONEY) {
+    return [
+      {
+        kind: 'final',
+        re: new RegExp(String.raw`you pay\s*(${MONEY})\s*with\s+(?:a\s+|the\s+)?${WORD}`, 'i'),
+      },
+      { kind: 'pct', re: new RegExp(String.raw`${PCT}\s*off\s+${WORD}\s+applied`, 'i') },
+      { kind: 'pct', re: new RegExp(String.raw`${PCT}\s+${WORD}\s+applied`, 'i') },
+      { kind: 'amount', re: new RegExp(String.raw`(${MONEY})\s*off\s+${WORD}\s+applied`, 'i') },
+      { kind: 'amount', re: new RegExp(String.raw`(${MONEY})\s+${WORD}\s+applied`, 'i') },
+      {
+        kind: 'pct',
+        re: new RegExp(
+          String.raw`save\s+(?:an\s+extra\s+)?${PCT}\s*(?:with|on)\s+(?:a\s+|the\s+)?${WORD}`,
+          'i',
+        ),
+      },
+      {
+        kind: 'amount',
+        re: new RegExp(
+          String.raw`save\s+(?:an\s+extra\s+)?(${MONEY})\s*(?:with|on)\s+(?:a\s+|the\s+)?${WORD}`,
+          'i',
+        ),
+      },
+      { kind: 'pct', re: new RegExp(String.raw`apply\s+${PCT}\s*(?:off\s+)?${WORD}`, 'i') },
+      { kind: 'amount', re: new RegExp(String.raw`apply\s+(${MONEY})\s*(?:off\s+)?${WORD}`, 'i') },
+      { kind: 'pct', re: new RegExp(String.raw`${PCT}\s*off\s+(?:with\s+)?${WORD}`, 'i') },
+      { kind: 'amount', re: new RegExp(String.raw`(${MONEY})\s*off\s+(?:with\s+)?${WORD}`, 'i') },
+    ];
+  }
+
+  const patternsFor = new Map(); // by the pattern of an amount
 
   /**
-   * Finds a coupon or voucher in visible card text.
+   * Finds a coupon or voucher in visible card text. An amount counts only in the currency of
+   * the price.
    * Returns { kind: 'pct' | 'amount' | 'final', value, text } or null.
    */
-  function parseCoupon(text) {
+  function parseCoupon(text, store, currency) {
     const t = DS.normalize(text);
     if (!/coupon|voucher/i.test(t)) return null;
-    for (const { kind, re } of COUPON_PATTERNS) {
+    const money = DS.money.pattern(store, currency);
+    if (!patternsFor.has(money)) patternsFor.set(money, couponPatterns(money));
+    for (const { kind, re } of patternsFor.get(money)) {
       const m = t.match(re);
       if (!m) continue;
-      const value = kind === 'pct' ? parseFloat(m[1]) : parseAmount(m[1]);
+      const value = kind === 'pct' ? parseFloat(m[1]) : DS.money.amountIn(m[1], store, currency);
       if (!(value > 0)) continue;
       if (kind === 'pct' && value >= 100) continue;
       return { kind, value, text: m[0] };
@@ -102,18 +109,19 @@
   }
 
   /** Price after the coupon, or null when the coupon does not lower this price. */
-  function priceAfterCoupon(price, coupon) {
+  function priceAfterCoupon(price, coupon, currency) {
     if (price == null || !coupon) return null;
     let after = null;
     if (coupon.kind === 'pct') {
       // Whole cents times thousandths of a percent, so float noise cannot push an exact half
-      // cent down.
+      // cent down. Another currency can have no cents, or three decimals.
+      const unit = 10 ** (currency ? currency.digits : 2);
       const left = 100000 - Math.round(coupon.value * 1000);
-      after = Math.round((Math.round(price * 100) * left) / 100000) / 100;
+      after = Math.round((Math.round(price * unit) * left) / 100000) / unit;
     } else if (coupon.kind === 'amount') after = price - coupon.value;
     else if (coupon.kind === 'final') after = coupon.value;
     if (after == null || !(after > 0) || after >= price) return null;
-    return roundCents(after);
+    return DS.money.round(after, currency);
   }
 
   /** Percent off, unrounded. Round it once, with shownPercent, for anything shown. */
@@ -151,24 +159,27 @@
 
   /**
    * Turns the facts read from a card into the numbers the badges, sorts and filters use.
-   * facts: { price, refs: [{ kind, amount }], coupon, primeOnly, low30, deal, inCart, sponsored }
+   * facts: { price, currency, refs: [{ kind, amount }], coupon, primeOnly, low30, deal, inCart, sponsored }
    */
   function analyze(facts) {
     const price = facts.price == null ? null : facts.price;
+    const currency = facts.currency || null;
     const ref = chooseReference(price, facts.refs);
     const pctExact = ref ? exactPercentOff(ref.amount, price) : 0;
     const pct = shownPercent(pctExact);
-    const couponPrice = priceAfterCoupon(price, facts.coupon);
+    const couponPrice = priceAfterCoupon(price, facts.coupon, currency);
     const finalPrice = couponPrice != null ? couponPrice : price;
     const base = ref ? ref.amount : price;
     const totalExact = base != null && finalPrice != null ? exactPercentOff(base, finalPrice) : 0;
     const total = shownPercent(totalExact);
     const couponExact = couponPrice != null ? exactPercentOff(price, couponPrice) : 0;
-    const saved = base != null && finalPrice != null ? roundCents(base - finalPrice) : 0;
+    const saved =
+      base != null && finalPrice != null ? DS.money.round(base - finalPrice, currency) : 0;
     const suggested = !!ref && (ref.kind === 'list' || ref.kind === 'rrp');
     return {
       ...facts,
       price,
+      currency,
       ref,
       pctExact,
       pct,

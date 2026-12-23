@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Amounts are shown in the currency the page shows, written the same way. Before, a price of €27.50 on amazon.com appeared as $27.50 in the pop-up.
+- Coupons, the drop since you added an item and the 1-year low are also read when Amazon shows prices in another currency.
+- An amount in another currency than the price is ignored, so two currencies are never compared.
+
 ## 1.0.1 (2026-12-23)
 
 - "Add next 3 pages" no longer leaves out a result whose only copy on the page is a hidden sponsored one.

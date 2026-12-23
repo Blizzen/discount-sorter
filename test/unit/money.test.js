@@ -45,11 +45,11 @@ test('parseAmount reads thousands split by a space, as in "1 299,99 $"', () => {
   assert.equal(M.parseAmount('$24 500 $'), 24);
 });
 
-test('formatMoney writes each store currency', () => {
+test('write writes each store currency', () => {
   const { STORES } = DS.stores;
-  const { formatMoney } = M;
-  assert.equal(formatMoney(1299.99, STORES['www.amazon.com']), '$1,299.99');
-  assert.equal(formatMoney(8.5, STORES['www.amazon.co.uk']), '£8.50');
-  assert.equal(formatMoney(5, STORES['www.amazon.ca']), '$5.00');
-  assert.equal(formatMoney(19.95, STORES['www.amazon.com.au']), '$19.95');
+  const { write } = M;
+  assert.equal(write(1299.99, STORES['www.amazon.com']), '$1,299.99');
+  assert.equal(write(8.5, STORES['www.amazon.co.uk']), '£8.50');
+  assert.equal(write(5, STORES['www.amazon.ca']), '$5.00');
+  assert.equal(write(19.95, STORES['www.amazon.com.au']), '$19.95');
 });

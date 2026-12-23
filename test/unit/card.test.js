@@ -158,7 +158,7 @@ test('a split price with a blank screen reader copy is read from its parts', () 
         `<span aria-hidden="true"><span class="a-price-symbol">$</span><span class="a-price-whole">${whole}<span class="a-price-decimal">.</span></span>` +
         `<span class="a-price-fraction">${fraction}</span></span></span>`,
     );
-  assert.equal(DS.money.amountOf(price('9', '99')), 9.99);
-  assert.equal(DS.money.amountOf(price('1,299', '00')), 1299);
-  assert.equal(DS.money.amountOf(price('59', '99')), 59.99);
+  assert.equal(DS.money.readPrice(price('9', '99'), US).amount, 9.99);
+  assert.equal(DS.money.readPrice(price('1,299', '00'), US).amount, 1299);
+  assert.equal(DS.money.readPrice(price('59', '99'), US).amount, 59.99);
 });

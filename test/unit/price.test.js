@@ -7,6 +7,8 @@ const { setupDom, loadLib } = require('../support/dom.js');
 setupDom();
 const DS = loadLib();
 const P = DS.price;
+const US = DS.stores.STORES['www.amazon.com'];
+const UK = DS.stores.STORES['www.amazon.co.uk'];
 
 test('classifyLabel knows each reference price', () => {
   assert.equal(P.classifyLabel('Typical:'), 'typical');
@@ -30,49 +32,52 @@ test('classifyLabel ignores prices that are not discounts', () => {
 });
 
 test('parseCoupon reads the current coupon wording', () => {
-  assert.deepEqual(P.parseCoupon('You pay $8.99 with coupon'), {
+  assert.deepEqual(P.parseCoupon('You pay $8.99 with coupon', US), {
     kind: 'final',
     value: 8.99,
     text: 'You pay $8.99 with coupon',
   });
-  assert.equal(P.parseCoupon('10% off coupon applied').kind, 'pct');
-  assert.equal(P.parseCoupon('10% off coupon applied').value, 10);
-  assert.equal(P.parseCoupon('$5.00 off coupon applied').kind, 'amount');
-  assert.equal(P.parseCoupon('$5.00 off coupon applied').value, 5);
+  assert.equal(P.parseCoupon('10% off coupon applied', US).kind, 'pct');
+  assert.equal(P.parseCoupon('10% off coupon applied', US).value, 10);
+  assert.equal(P.parseCoupon('$5.00 off coupon applied', US).kind, 'amount');
+  assert.equal(P.parseCoupon('$5.00 off coupon applied', US).value, 5);
 });
 
 test('parseCoupon reads the older wording', () => {
   assert.deepEqual(
-    [P.parseCoupon('Save 15% with coupon').kind, P.parseCoupon('Save 15% with coupon').value],
+    [
+      P.parseCoupon('Save 15% with coupon', US).kind,
+      P.parseCoupon('Save 15% with coupon', US).value,
+    ],
     ['pct', 15],
   );
-  assert.equal(P.parseCoupon('Save $5.00 with coupon').value, 5);
-  assert.equal(P.parseCoupon('Save 15%with coupon').value, 15);
-  assert.equal(P.parseCoupon('Save an extra 5% with coupon').value, 5);
+  assert.equal(P.parseCoupon('Save $5.00 with coupon', US).value, 5);
+  assert.equal(P.parseCoupon('Save 15%with coupon', US).value, 15);
+  assert.equal(P.parseCoupon('Save an extra 5% with coupon', US).value, 5);
 });
 
 test('parseCoupon reads UK vouchers', () => {
-  assert.equal(P.parseCoupon('Save 10% with voucher').value, 10);
-  assert.equal(P.parseCoupon('Save £5.00 with voucher').value, 5);
-  assert.equal(P.parseCoupon('You pay £8.99 with voucher').value, 8.99);
-  assert.equal(P.parseCoupon('Apply 20% voucher').value, 20);
-  assert.equal(P.parseCoupon('10% voucher applied').value, 10);
+  assert.equal(P.parseCoupon('Save 10% with voucher', US).value, 10);
+  assert.equal(P.parseCoupon('Save £5.00 with voucher', UK).value, 5);
+  assert.equal(P.parseCoupon('You pay £8.99 with voucher', UK).value, 8.99);
+  assert.equal(P.parseCoupon('Apply 20% voucher', US).value, 20);
+  assert.equal(P.parseCoupon('10% voucher applied', US).value, 10);
 });
 
 test('parseCoupon reads the product page wording', () => {
-  const pct = P.parseCoupon('Coupon: Apply 10% coupon Shop items | Terms');
+  const pct = P.parseCoupon('Coupon: Apply 10% coupon Shop items | Terms', US);
   assert.deepEqual([pct.kind, pct.value], ['pct', 10]);
-  const amount = P.parseCoupon('Coupon: Apply $2.00 coupon Shop items | Terms');
+  const amount = P.parseCoupon('Coupon: Apply $2.00 coupon Shop items | Terms', US);
   assert.deepEqual([amount.kind, amount.value], ['amount', 2]);
-  assert.equal(P.parseCoupon('Save 10% at checkout'), null);
-  assert.equal(P.parseCoupon('Save 5% on 3 select item(s)'), null);
-  assert.equal(P.parseCoupon('Save 20% with Trade-In'), null);
+  assert.equal(P.parseCoupon('Save 10% at checkout', US), null);
+  assert.equal(P.parseCoupon('Save 5% on 3 select item(s)', US), null);
+  assert.equal(P.parseCoupon('Save 20% with Trade-In', US), null);
 });
 
 test('parseCoupon ignores text without a coupon', () => {
-  assert.equal(P.parseCoupon('FREE delivery Tue, Dec 9'), null);
-  assert.equal(P.parseCoupon('Coupons available'), null);
-  assert.equal(P.parseCoupon(''), null);
+  assert.equal(P.parseCoupon('FREE delivery Tue, Dec 9', US), null);
+  assert.equal(P.parseCoupon('Coupons available', US), null);
+  assert.equal(P.parseCoupon('', US), null);
 });
 
 test('priceAfterCoupon applies each coupon kind', () => {

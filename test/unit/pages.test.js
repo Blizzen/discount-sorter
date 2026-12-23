@@ -43,16 +43,19 @@ test('a product page without a price gives null', () => {
 });
 
 test('reads the 1-year low from text and from page data', () => {
-  assert.equal(DS.history.parseYearLow(doc(m.productPage({ price: 30, yearLow: 24.99 }))), 24.99);
-  assert.equal(DS.history.parseYearLow(doc('<body><p>1-year low: $12.00</p></body>')), 12);
+  assert.equal(
+    DS.history.parseYearLow(doc(m.productPage({ price: 30, yearLow: 24.99 })), US),
+    24.99,
+  );
+  assert.equal(DS.history.parseYearLow(doc('<body><p>1-year low: $12.00</p></body>'), US), 12);
   const data =
     '<body><script type="a-state" data-a-state=\'{"key":"ph"}\'>{"priceHistory":{"year":{"lowestPrice":{"amount":17.5}}}}</script></body>';
-  assert.equal(DS.history.parseYearLow(doc(data)), 17.5);
-  assert.equal(DS.history.parseYearLow(doc(m.productPage({ price: 30 }))), null);
+  assert.equal(DS.history.parseYearLow(doc(data), US), 17.5);
+  assert.equal(DS.history.parseYearLow(doc(m.productPage({ price: 30 })), US), null);
 });
 
 test('page data: only lowest or minimum price keys count, at word boundaries', () => {
-  const find = (data) => DS.history.findInData(data, false);
+  const find = (data) => DS.history.findInData(data, false, US);
   assert.equal(find({ lowestPrice365: 12.5 }), 12.5);
   assert.equal(find({ lowest_price_12_months: '$9.99' }), 9.99);
   assert.equal(find({ year: { minPrice: { amount: 8 } } }), 8);
@@ -103,11 +106,11 @@ test('reads wishlist items and the drop since added', () => {
 });
 
 test('parseDrop reads Amazon wishlist wording', () => {
-  assert.deepEqual(DS.card.parseDrop('Price dropped 41% (was $50.00 when added to List)'), {
+  assert.deepEqual(DS.card.parseDrop('Price dropped 41% (was $50.00 when added to List)', US), {
     pct: 41,
     was: 50,
   });
-  assert.equal(DS.card.parseDrop('Price dropped'), null);
+  assert.equal(DS.card.parseDrop('Price dropped', US), null);
 });
 
 test('scan finds the next page from the Next link or by number', () => {

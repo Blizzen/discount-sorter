@@ -5,19 +5,48 @@
 
 const SYMBOLS = { us: '$', ca: '$', uk: '£', au: '$' };
 
+/**
+ * Ways to write other currencies, as Amazon shows them to shoppers abroad. "VND" was seen on
+ * amazon.com; the others are assumed.
+ */
+const ABROAD = {
+  eur: { mark: '€' },
+  eurCode: { mark: 'EUR', gap: '\u00a0' },
+  eurAfter: { mark: '€', gap: '\u00a0', after: true, group: '.', point: ',' },
+  eurSpaced: { mark: '€', gap: '\u00a0', after: true, group: '\u00a0', point: ',' },
+  vnd: { mark: 'VND', gap: '\u00a0', digits: 0 },
+  yen: { mark: '¥', digits: 0 },
+  kwd: { mark: 'KWD', gap: '\u00a0', digits: 3 },
+};
+
+/** The parts of an amount. sym: the sign in front of it, or one of ABROAD. */
+function parts(amount, sym) {
+  const c = typeof sym === 'string' ? { mark: sym } : sym;
+  const { mark, gap = '', after = false, group = ',', point = '.', digits = 2 } = c;
+  const [whole, frac = ''] = amount.toFixed(digits).split('.');
+  return { mark, gap, after, point, frac, whole: whole.replace(/\B(?=(\d{3})+$)/g, group) };
+}
+
 function money(amount, sym = '$') {
-  const [whole, frac] = amount.toFixed(2).split('.');
-  return sym + Number(whole).toLocaleString('en-US') + '.' + frac;
+  const { mark, gap, after, point, frac, whole } = parts(amount, sym);
+  const number = whole + (frac && point + frac);
+  return after ? number + gap + mark : mark + gap + number;
+}
+
+/** The visual half of a price: symbol, whole part and fraction. */
+function splitPrice(amount, sym = '$') {
+  const { mark, after, point, frac, whole } = parts(amount, sym);
+  const symbol = `<span class="a-price-symbol">${mark}</span>`;
+  const number =
+    `<span class="a-price-whole">${whole}${frac && `<span class="a-price-decimal">${point}</span>`}</span>` +
+    (frac && `<span class="a-price-fraction">${frac}</span>`);
+  return `<span aria-hidden="true">${after ? number + symbol : symbol + number}</span>`;
 }
 
 function mainPrice(amount, sym = '$') {
-  const [whole, frac] = amount.toFixed(2).split('.');
   return (
     `<span class="a-price" data-a-size="xl" data-a-color="base">` +
-    `<span class="a-offscreen">${money(amount, sym)}</span>` +
-    `<span aria-hidden="true"><span class="a-price-symbol">${sym}</span>` +
-    `<span class="a-price-whole">${Number(whole).toLocaleString('en-US')}<span class="a-price-decimal">.</span></span>` +
-    `<span class="a-price-fraction">${frac}</span></span></span>`
+    `<span class="a-offscreen">${money(amount, sym)}</span>${splitPrice(amount, sym)}</span>`
   );
 }
 
@@ -32,10 +61,10 @@ function textPrice(amount, sym = '$', strike = true) {
 /**
  * One search result card.
  * opts: asin, title, price, ref: { label, amount, strike }, unit, coupon (HTML), deal, low30,
- * prime (HTML), sponsored, inCart, store, extra (HTML)
+ * prime (HTML), sponsored, inCart, store, extra (HTML), currency (one of ABROAD), refCurrency
  */
 function searchCard(opts) {
-  const sym = SYMBOLS[opts.store || 'us'];
+  const sym = opts.currency || SYMBOLS[opts.store || 'us'];
   const asin = opts.asin;
   const href = `/Made-Up-Product-${asin}/dp/${asin}/ref=sr_1_1?keywords=test`;
   const priceBlock = [];
@@ -52,7 +81,7 @@ function searchCard(opts) {
         (opts.ref.label
           ? `<span class="a-size-base a-color-secondary">${opts.ref.label} </span>`
           : '') +
-        textPrice(opts.ref.amount, sym, opts.ref.strike !== false) +
+        textPrice(opts.ref.amount, opts.refCurrency || sym, opts.ref.strike !== false) +
         `</div>`;
     }
     const unit = opts.unit
@@ -116,7 +145,7 @@ const coupons = {
     `<div class="a-row a-size-base"><span class="s-coupon-highlight-color">Save ${visible}</span> <span>with coupon</span></div>`,
 };
 
-module.exports = { money, mainPrice, textPrice, searchCard, coupons, SYMBOLS };
+module.exports = { ABROAD, money, splitPrice, mainPrice, textPrice, searchCard, coupons, SYMBOLS };
 
 /** A search results page with Amazon's main parts: results bar, filters, results and pages. */
 function searchPage({
@@ -178,9 +207,9 @@ ${cards.join('\n')}
 `;
 }
 
-/** A product page price block. opts: asin, title, price, ref, coupon, primeOnly, low30, deal, yearLow */
+/** A product page price block. opts: asin, title, price, ref, coupon, primeOnly, low30, deal, yearLow, currency */
 function productPage(opts) {
-  const sym = SYMBOLS[opts.store || 'us'];
+  const sym = opts.currency || SYMBOLS[opts.store || 'us'];
   const ref = opts.ref
     ? `<span class="a-size-small aok-offscreen"> ${opts.ref.label} ${money(opts.ref.amount, sym)} </span><span class="a-size-small a-color-secondary aok-align-center basisPrice">${opts.ref.label} <span class="a-price a-text-price" data-a-size="s" data-a-strike="true" data-a-color="secondary"><span class="a-offscreen">${money(opts.ref.amount, sym)}</span><span aria-hidden="true">${money(opts.ref.amount, sym)}</span></span></span>`
     : '';
@@ -196,7 +225,7 @@ ${opts.deal ? `<div id="dealBadge_feature_div"><span class="a-size-small dealBad
 <div id="apex_desktop" class="celwidget">
 <div id="corePriceDisplay_desktop_feature_div" class="celwidget">
 <div class="a-section a-spacing-none aok-align-center aok-relative">${savings}
-<span class="a-price aok-align-center reinventPricePriceToPayMargin priceToPay" data-a-size="xl" data-a-color="base"><span class="a-offscreen">${money(opts.price, sym)}</span><span aria-hidden="true"><span class="a-price-symbol">${sym}</span><span class="a-price-whole">${Math.floor(opts.price)}<span class="a-price-decimal">.</span></span><span class="a-price-fraction">${opts.price.toFixed(2).split('.')[1]}</span></span></span></div>
+<span class="a-price aok-align-center reinventPricePriceToPayMargin priceToPay" data-a-size="xl" data-a-color="base"><span class="a-offscreen">${money(opts.price, sym)}</span>${splitPrice(opts.price, sym)}</span></div>
 <div class="a-section a-spacing-small aok-align-center">${ref}</div>
 ${opts.low30 ? '<div class="a-section"><span class="a-size-small a-color-secondary">Lowest price in 30 days</span></div>' : ''}
 ${opts.primeOnly ? '<div id="primeExclusivePricingMessage" class="a-section"><span>Prime Member Price</span></div>' : ''}
@@ -221,17 +250,18 @@ module.exports.searchPage = searchPage;
 module.exports.productPage = productPage;
 module.exports.captchaPage = captchaPage;
 
-/** One wishlist item. opts: id, asin, title, price, drop: { pct, was }, ref, coupon */
+/** One wishlist item. opts: id, asin, title, price, drop: { pct, was }, ref, coupon, currency */
 function wishlistItem(opts) {
+  const sym = opts.currency || '$';
   const drop = opts.drop
-    ? `<div class="a-row itemPriceDrop"><span class="a-text-bold">Price dropped ${opts.drop.pct}%</span><span class="a-size-small"> (was ${money(opts.drop.was)} when added to List)</span></div>`
+    ? `<div class="a-row itemPriceDrop"><span class="a-text-bold">Price dropped ${opts.drop.pct}%</span><span class="a-size-small"> (was ${money(opts.drop.was, sym)} when added to List)</span></div>`
     : '';
   const ref = opts.ref
-    ? `<div class="a-row"><span class="a-size-small a-color-secondary">${opts.ref.label} </span>${textPrice(opts.ref.amount)}</div>`
+    ? `<div class="a-row"><span class="a-size-small a-color-secondary">${opts.ref.label} </span>${textPrice(opts.ref.amount, sym)}</div>`
     : '';
   const price =
     opts.price != null
-      ? `<div id="itemPrice_${opts.id}" class="a-row a-spacing-small">${mainPrice(opts.price)}</div>`
+      ? `<div id="itemPrice_${opts.id}" class="a-row a-spacing-small">${mainPrice(opts.price, sym)}</div>`
       : `<div class="a-row"><span class="a-color-price">Currently unavailable.</span></div>`;
   return (
     `<li data-id="LISTMADEUP" data-itemid="${opts.id}" data-price="${opts.price != null ? opts.price : '-Infinity'}" ` +

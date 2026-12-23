@@ -71,9 +71,9 @@ test('while closed, the page is not read for the 1-year low', async () => {
   assert.equal(body().hidden, true);
   const read = DS.history.parseYearLow;
   let reads = 0;
-  DS.history.parseYearLow = (doc) => {
+  DS.history.parseYearLow = (...args) => {
     reads += 1;
-    return read(doc);
+    return read(...args);
   };
   history().previousElementSibling.textContent = 'Lowest price in the last 365 days: $16.00';
   await wait(300);
