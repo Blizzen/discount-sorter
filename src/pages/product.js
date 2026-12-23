@@ -163,6 +163,8 @@
 
   function start(store) {
     state.store = store;
+    // After Firefox updates the add-on, the card of the old copy is still there, but dead.
+    for (const old of document.querySelectorAll('.ds-ui')) old.remove();
     // Amazon redraws the price when another size or color is picked.
     state.observer = new MutationObserver((records) => {
       const outside = (r) => {
