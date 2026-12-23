@@ -102,3 +102,19 @@ test('toolbar pop-up: a setting reaches an open Amazon tab', async () => {
   await popup.click('#compact');
   await shows(page, BADGE, `${M}33%`);
 });
+
+test('switching off also cleans results that the page has taken out', async () => {
+  const page = await open(SEARCH, BADGE);
+  await page.run(() => {
+    window.out = [...document.querySelectorAll('.s-main-slot > [data-asin]')].slice(0, 5);
+    window.out.forEach((card) => card.remove());
+  });
+  await shows(page, '.ds-status', /^5 results on this page/);
+  const popup = await firefox.open(popupUrl);
+  await popup.click('#enabled');
+  await expect.poll(() => page.text('.ds-strip'), { timeout: 20000 }).toBe(null);
+  await page.run(() => document.querySelector('.s-main-slot').prepend(...window.out));
+  expect(
+    await page.run(() => document.querySelectorAll('.ds-ui, .ds-hidden, [data-ds-order]').length),
+  ).toBe(0);
+});

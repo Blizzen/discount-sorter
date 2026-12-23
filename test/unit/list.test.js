@@ -46,6 +46,7 @@ const pages = {
     count: (n) => `${n} items · ${n - 1} discounted · biggest drop −${n === 3 ? 50 : 33}%`,
   },
 };
+const LEFT = '.ds-ui, .ds-hidden, .ds-dimmed, [data-ds-order]';
 
 for (const [name, page] of Object.entries(pages)) {
   let DS;
@@ -93,6 +94,20 @@ for (const [name, page] of Object.entries(pages)) {
     assert.equal(status(), page.count(3));
     await set({ [page.setting]: page.own });
     assert.equal(shown(), '1 2 3');
+  });
+
+  test(`${name}: switching off cleans items that the page took out, also some time ago`, async () => {
+    await open({ [page.setting]: page.sorted, ...page.onlyDiscounted });
+    const [three, two, one] = items();
+    assert.ok(one.classList.contains('ds-hidden'));
+    one.remove();
+    two.remove();
+    await wait(250);
+    DS[name].apply();
+    three.remove();
+    await set({ enabled: false });
+    list().prepend(one, two, three);
+    assert.equal(all(LEFT).length, 0);
   });
 
   test(`${name}: a badge that the page draws again from its own copy still works`, async () => {

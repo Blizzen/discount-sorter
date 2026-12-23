@@ -31,6 +31,8 @@
     let data = new WeakMap(); // what was read from each item
     const stale = new Set(); // items that the page changed since they were read
     let removed = false; // whether the page took items out since the last apply()
+    let touched = new WeakSet(); // everything in the list that may carry a mark, and a way to
+    let refs = []; // reach it, also when the page has taken it out, without keeping it alive
     // As the last apply() left it:
     let list = null;
     let items = [];
@@ -135,6 +137,11 @@
         if (!strip.isConnected) page.placeStrip(strip, ul);
         const all = itemsOf(ul);
         number(ul, all);
+        for (const child of ul.children) {
+          if (touched.has(child)) continue;
+          touched.add(child);
+          refs.push(new WeakRef(child));
+        }
         items = [];
         for (const item of all) {
           const d = DS.safely(() => process(item, s), null);
@@ -183,7 +190,10 @@
       }
       clean(document);
       if (ul) clean(ul);
-      for (const { el } of shown) if (!el.isConnected) clean(el);
+      for (const ref of refs) {
+        const child = ref.deref();
+        if (child && !child.isConnected) clean(child);
+      }
       list = null;
       order = null;
       shown = [];
@@ -192,6 +202,8 @@
       // The page's changes are not seen from here on, so everything is read again when switched on.
       data = new WeakMap();
       stale.clear();
+      touched = new WeakSet();
+      refs = [];
     }
 
     // Watching for the page's own changes
