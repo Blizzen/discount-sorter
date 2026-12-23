@@ -4,10 +4,11 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { stopClock } = require('../support/clock.js');
 const { setupDom, loadLib, fragment } = require('../support/dom.js');
 const m = require('../support/markup.js');
 
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const wait = stopClock();
 const card = (id, price, extra) =>
   m.searchCard({ asin: 'B0TEST000' + id, price, ref: { label: 'Typical:', amount: 60 }, ...extra });
 const slot = () => globalThis.document.querySelector('.s-main-slot');

@@ -4,6 +4,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { stopClock } = require('../support/clock.js');
 const { setupDom, loadLib } = require('../support/dom.js');
 const m = require('../support/markup.js');
 
@@ -11,7 +12,7 @@ const typical = { label: 'Typical:', amount: 60 };
 const card = (asin, extra) => m.searchCard({ asin, price: 50, ref: typical, ...extra });
 const pageHtml = (page, cards) => m.searchPage({ query: 'x', page, cards });
 
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const wait = stopClock();
 
 let DS;
 let requests;
@@ -179,6 +180,7 @@ test('a list drawn again while the scan waits stops it at once', async () => {
   await wait(50);
   assert.equal(added(), 1);
   redrawList([card('B0SCAN0001')]);
+  await wait(250);
   await run;
   assert.deepEqual(requests, [2]);
   assert.equal(DS.search.controls().scan.disabled, false);

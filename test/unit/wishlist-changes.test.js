@@ -4,6 +4,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { stopClock } = require('../support/clock.js');
 const { setupDom, loadLib, fragment } = require('../support/dom.js');
 const m = require('../support/markup.js');
 
@@ -24,7 +25,7 @@ setupDom(
   'https://www.amazon.com/hz/wishlist/ls/MADEUPLIST',
 );
 const DS = loadLib();
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const wait = stopClock();
 const ul = () => globalThis.document.querySelector('#g-items');
 const ids = () => [...ul().children].map((li) => li.getAttribute('data-itemid'));
 

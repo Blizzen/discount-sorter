@@ -4,10 +4,11 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { stopClock } = require('../support/clock.js');
 const { setupDom, loadLib, fragment } = require('../support/dom.js');
 const m = require('../support/markup.js');
 
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const wait = stopClock();
 const card = (price, ref = { label: 'Typical:', amount: 60 }) =>
   m.searchCard({ asin: 'B0TEST0001', price, ref });
 const slot = () => globalThis.document.querySelector('.s-main-slot');
@@ -112,15 +113,11 @@ test('a badge that the page removes every time is not put back for ever', async 
   assert.equal(badge().textContent, `${DS.MINUS}50% vs Typical`);
 });
 
-test('a card that is redrawn now and then always gets its badge back', async (t) => {
+test('a card that is redrawn now and then always gets its badge back', async () => {
   open(card(50));
-  // The clock moves on two seconds between redraws.
-  let now = Date.now();
-  t.mock.method(Date, 'now', () => now);
   for (let i = 0; i < 30; i++) {
-    now += 2000;
     first().replaceChildren(...fragment(card(50)).childNodes);
-    DS.search.apply();
+    await wait(2000);
     assert.ok(badge(), `redraw ${i + 1}`);
   }
 });
