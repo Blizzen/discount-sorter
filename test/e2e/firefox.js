@@ -171,9 +171,11 @@ async function launchAddon(resolve) {
 
   try {
     send = await connect((await listening(child)) + '/session', ({ method, params }) => {
-      // A page that goes away takes its requests with it, so a late answer may fail.
-      if (method === 'network.beforeRequestSent' && params.isBlocked)
-        answer(params).catch(() => {});
+      if (method !== 'network.beforeRequestSent' || !params.isBlocked) return;
+      answer(params).catch((err) => {
+        // A page that goes away takes its requests with it, so an answer can come too late.
+        if (!/no such request|has stopped/.test(err.message)) console.error(err);
+      });
     });
     await send('session.new', { capabilities: {} });
     await send('session.subscribe', { events: ['network.beforeRequestSent'] });
