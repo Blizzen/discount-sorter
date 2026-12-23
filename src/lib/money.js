@@ -115,7 +115,7 @@
       const gap = (before ? g.gap1 : g.gap2) || '';
       return { amount, currency: { id: mark.replace(/\s/g, ''), mark, before, gap, ...style } };
     }
-    const amount = parseAmount(t);
+    const amount = parseAmount(text);
     if (amount == null) return null;
     if (g || t.includes(store.sign) || !/[\p{L}\p{Sc}]/u.test(t)) return { amount, currency: null };
     const number = t.match(AMOUNT)[0];
@@ -161,7 +161,7 @@
     const split = splitPrice(priceEl);
     if (!split) return read(DS.visibleText(priceEl), store);
     const found = read(split.text, store);
-    return { amount: split.amount, currency: found && found.currency };
+    return found && { amount: split.amount, currency: found.currency };
   }
 
   const literal = (text) => text.replace(/[$.*+?^()[\]{}|\\]/g, '\\$&').replace(/\s/g, '\\s?');
@@ -180,10 +180,11 @@
       return String.raw`(?<![\d.,])(?:${NUMBER_BEFORE_MARK})\s?${literal(mark)}${end}(?!\s?\d)`;
     }
     const start = /^[A-Z]/.test(mark) ? '(?<![A-Z])' : letters;
-    // One number, and not the start of a longer one such as "1 299,99".
-    const one = String.raw`\d+(?:[.,]\d+)*(?![\d]|[.,]\d|[\s'’]\d{3}[.,]\d)`;
-    const number = /[\s'’]/.test(group) ? `(?:${GROUPED}[.,]\\d{1,3}(?!\\d)|${one})` : one;
-    return String.raw`${start}${literal(mark)}\s?${number}`;
+    const cents = String.raw`\d+(?:[.,]\d{3})*[.,]\d{1,2}`;
+    // Without cents, a number that another group follows, as in "1 299", can be cut short.
+    const plain = String.raw`\d+(?:[.,]\d+)*(?![\s'’]\d{3}(?!\d))`;
+    const grouped = /[\s'’]/.test(group) ? String.raw`${GROUPED}(?:[.,]\d{1,3})?|` : '';
+    return String.raw`${start}${literal(mark)}\s?(?:${grouped}${cents}|${plain})(?!\d|[.,]\d)`;
   }
 
   /** The amount in a text that pattern found, or null when it is in another currency. */

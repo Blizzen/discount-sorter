@@ -113,6 +113,10 @@ test('the visual half of a split price is read with its currency', () => {
   assert.deepEqual(split(eurAfter, 1027.5), [1027.5, `1.027,50${N}€`]);
   assert.deepEqual(split(vnd, 919222), [919222, `VND${N}919,222`]);
   assert.deepEqual(split(kwd, 8.251), [8.251, `KWD${N}8.251`]);
+  // A number that cannot be read for certain gives no price, never one in dollars.
+  const unknown = { mark: 'zł', gap: ' ', after: true, group: ' ', digits: 0 };
+  const el = fragment(`<span class="a-price">${m.splitPrice(1299, unknown)}</span>`);
+  assert.equal(DS.money.readPrice(el, US), null);
 });
 
 test('a coupon by amount, in each way to write it', () => {
@@ -212,6 +216,17 @@ test('the 1-year low counts only in the currency of the price', () => {
   assert.equal(low(page(eurAfter, 1024.99), eurAfter), 1024.99);
   assert.equal(low(page(vnd, 750000), vnd), 750000);
   assert.equal(low(page(kwd, 7.125), kwd), 7.125);
+  // Thousands split by a space are read in full, or not at all when the price has none.
+  const spaced = { ...vnd, group: ' ' };
+  const lowFor = (price, amount) =>
+    DS.history.parseYearLow(
+      doc(m.productPage({ price, currency: spaced, yearLow: amount })),
+      US,
+      DS.money.read(m.money(price, spaced), US).currency,
+    );
+  assert.equal(lowFor(919222, 750000), 750000);
+  assert.equal(lowFor(950, 1750), null);
+  assert.equal(lowFor(950, 750), 750);
   assert.equal(low(page('$', 24.99), eur), null);
   assert.equal(low(page(eur, 24.99), '$'), null);
   // The page's data does not say which currency its amounts are in.
