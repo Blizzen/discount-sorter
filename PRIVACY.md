@@ -14,7 +14,7 @@ The extension only ever requests pages from the Amazon store you are already on,
 - When you select "Add next 3 pages", it loads the next result pages, one at a time, 1 to 3 seconds apart.
 - When you select "Load the whole list" on a wishlist, it loads the rest of the list the way Amazon does when you scroll.
 
-It makes no other requests, and none to any other site. The only outside link is "Report a problem", which opens the project's GitHub Issues page when you select it.
+It makes no other requests, and none to any other site. The results and items it adds to a page bring Amazon's product pictures with them, which your browser loads like the other pictures on that page. The only outside link is "Report a problem", which opens the project's GitHub Issues page when you select it.
 
 ## Settings
 
