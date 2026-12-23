@@ -8,9 +8,10 @@ test.setTimeout(60000);
 let context;
 let page;
 let log;
+let takeErrors;
 
 async function open(url, resolve = defaultResolve) {
-  ({ context } = await launchExtension());
+  ({ context, takeErrors } = await launchExtension());
   log = [];
   await routeFixtures(context, resolve, log);
   page = await context.newPage();
@@ -191,6 +192,18 @@ test('stops at a captcha page', async () => {
   });
   await expect(note).toContainText('Added page 2');
   expect(searchRequests()).toHaveLength(2);
+});
+
+test('an unexpected error stops the scan and is in the console, without page content', async () => {
+  await open('https://www.amazon.com/s?k=desk+lamp', (u) =>
+    /page=2/.test(u.search) ? 'search-us-bad-link.html' : null,
+  );
+  await page.getByRole('button', { name: 'Add next 3 pages' }).click();
+  await expect(page.locator('.ds-scan-note')).toContainText('A page could not be loaded');
+  const [error, ...more] = takeErrors();
+  expect(error).toMatch(/^Discount Sorter: TypeError: /);
+  expect(error).not.toContain('made-up');
+  expect(more).toEqual([]);
 });
 
 test('says when the last page is reached', async () => {

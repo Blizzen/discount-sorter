@@ -59,6 +59,10 @@ function packageTarget(name, manifestFile) {
 
 function main() {
   fs.mkdirSync(dist, { recursive: true });
+  // Zips of another version would be easy to upload by mistake.
+  for (const file of fs.readdirSync(dist)) {
+    if (/^discount-sorter-.*\.zip$/.test(file)) fs.rmSync(path.join(dist, file));
+  }
   for (const [name, manifest] of Object.entries(TARGETS)) {
     const zip = packageTarget(name, manifest);
     console.log(`dist/${zip}`);

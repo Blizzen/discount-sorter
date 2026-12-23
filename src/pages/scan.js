@@ -258,8 +258,12 @@
         const cancel = progress(page);
         if (requests === 0) cancel.focus();
         requests += 1;
-        const res = await DS.env.fetchSameOrigin(url, { signal });
+        const res = await DS.env.fetchSameOrigin(url, { signal }).catch(() => null);
         signal.throwIfAborted();
+        if (!res) {
+          reason = 'error';
+          break;
+        }
         // Amazon can show another search in place by now; these results do not belong to it.
         if (check()) return;
         const doc = DS.env.parseHtml(res.text);
@@ -306,6 +310,7 @@
       if (!state.next && reason === 'done') reason = 'end';
     } catch (err) {
       reason = err && err.name === 'AbortError' ? 'cancelled' : 'error';
+      if (reason === 'error') DS.report(err);
     }
     // After check() has started afresh, this run has nothing left to say.
     if (state.controller === run) finish(reason);

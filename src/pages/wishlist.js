@@ -337,8 +337,12 @@
         const url = moreUrl();
         if (document.querySelector('#endOfListMarker') || !url) break;
         if (i > 0) await DS.sleep(1000 + Math.random() * 2000, signal);
-        const res = await DS.env.fetchSameOrigin(url, { signal });
+        const res = await DS.env.fetchSameOrigin(url, { signal }).catch(() => null);
         signal.throwIfAborted();
+        if (!res) {
+          reason = 'error';
+          break;
+        }
         if (list() && list() !== ul) {
           reason = 'cancelled';
           break;
@@ -382,6 +386,7 @@
       }
     } catch (err) {
       reason = err && err.name === 'AbortError' ? 'cancelled' : 'error';
+      if (reason === 'error') DS.report(err);
     }
     state.loading = false;
     state.controller = null;

@@ -66,7 +66,7 @@ Discount Sorter collects nothing and talks only to the Amazon page you are on. T
 
 Open an issue: https://github.com/Blizzen/discount-sorter/issues
 
-Please include the store (for example amazon.co.uk), the kind of page, and what you expected to see.
+Please include the store (for example amazon.co.uk), the kind of page, and what you expected to see. If the browser console (F12) has a line that starts with "Discount Sorter:", please include it too.
 
 ## Development
 

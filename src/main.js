@@ -15,7 +15,6 @@
     else if (DS.wishlist && DS.wishlist.isWishlistPage(location)) DS.wishlist.start(store);
   }
 
-  main().catch(() => {
-    // A page that cannot be read is left as Amazon made it.
-  });
+  // A page that cannot be read is left as Amazon made it.
+  main().catch(DS.report);
 })(globalThis);

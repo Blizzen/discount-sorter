@@ -55,6 +55,18 @@ test('packaging twice gives identical zips with fixed timestamps', () => {
   }
 });
 
+test('packaging removes the zips of other versions, and nothing else', () => {
+  fs.mkdirSync(dist, { recursive: true });
+  const old = path.join(dist, 'discount-sorter-0.0.1-firefox.zip');
+  const other = path.join(dist, 'other.zip');
+  fs.writeFileSync(old, '');
+  fs.writeFileSync(other, '');
+  run();
+  const left = fs.readdirSync(dist).filter((f) => f.endsWith('.zip'));
+  fs.rmSync(other);
+  assert.deepEqual(left.sort(), [...zips, 'other.zip'].sort());
+});
+
 test('the version is the same everywhere', () => {
   // `npm version <x> --no-git-tag-version` changes them all.
   const lock = require('../../package-lock.json');
