@@ -49,7 +49,7 @@ function listening(child) {
       clearTimeout(timer);
       reject(new Error(`Firefox ${why}: ${output.slice(-500)}`));
     };
-    const timer = setTimeout(() => fail('did not start in 30 s'), 30000);
+    const timer = setTimeout(() => fail('did not start in 60 s'), 60000);
     child.once('exit', () => fail('stopped at the start'));
     child.stderr.on('data', (data) => {
       output += data;

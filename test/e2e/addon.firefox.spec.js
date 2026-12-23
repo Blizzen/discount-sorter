@@ -4,7 +4,8 @@ const { test, expect } = require('@playwright/test');
 const { launchAddon, skipReason, popupUrl } = require('./firefox.js');
 const { version } = require('../../package.json');
 
-test.setTimeout(60000);
+// The first start of Firefox on a machine can take a while.
+test.setTimeout(120000);
 
 const M = '−';
 const SEARCH = 'https://www.amazon.com/s?k=desk+lamp';
