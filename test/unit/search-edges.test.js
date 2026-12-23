@@ -21,14 +21,19 @@ const note = () => DS.search.controls().scanArea.textContent;
 let DS;
 let answer;
 let passes;
+let requests;
+let sleep;
 
 async function open(list) {
   setupDom(m.searchPage({ query: 'x', cards: list }), 'https://www.amazon.com/s?k=x');
   DS = loadLib();
   await DS.settings.save({ hideSponsored: false });
+  requests = [];
+  sleep = DS.sleep;
   DS.sleep = () => Promise.resolve();
   DS.env.fetchSameOrigin = async (url) => {
     const page = Number(new URL(url).searchParams.get('page'));
+    requests.push(page);
     const found = await answer(page);
     return { ok: true, status: 200, url, text: m.searchPage({ query: 'x', page, cards: found }) };
   };
@@ -46,23 +51,99 @@ async function sort(order) {
   DS.search.apply();
 }
 
-test('a list that is out of the page for a moment does not throw the scan away', async () => {
+/** Page 3 arrives while the list is out of the page. Returns a function that puts it back. */
+async function openWithoutList() {
+  let back;
   answer = (page) => {
-    if (page === 3) {
+    if (page === 3 && !back) {
       const list = slot();
       const parent = list.parentElement;
       list.remove();
-      setTimeout(() => parent.append(list), 30);
+      back = () => parent.append(list);
     }
     return [card(page, 50)];
   };
   await open([card('A', 50)]);
-  await DS.scan.start();
+  DS.sleep = sleep;
+  DS.scan.start();
+  while (!back) await wait(10);
+  return back;
+}
+
+test('a page that arrives while the list is out of the page is added once it is back', async () => {
+  const back = await openWithoutList();
+  await wait(4500);
+  assert.match(note(), /^Loading page 3 \(2 of 3\)…/);
+  back();
+  await wait(5000);
+  assert.equal(shown(), 'A 2 3 4');
+  assert.match(note(), /^Added pages 2 to 4: 3 more results/);
+  assert.deepEqual(requests, [2, 3, 4]);
+});
+
+test('when the list stays out of the page, the scan says so and asks for the page again', async () => {
+  const back = await openWithoutList();
+  await wait(5500);
+  assert.equal(
+    note(),
+    'The results were no longer on the page, so the scan stopped. ' +
+      'Added page 2: 1 more results, tagged with their page number. Continue on page 3',
+  );
+  assert.equal(DS.search.controls().scan.disabled, false);
+  back();
   await wait(300);
+  DS.scan.start();
+  await wait(5000);
+  assert.deepEqual(requests, [2, 3, 3, 4]);
+  assert.equal(shown(), 'A 2 3 4');
+  assert.match(note(), /^Added pages 2 to 4: 3 more results/);
+});
+
+test('Cancel works while the scan waits for the list', async () => {
+  const back = await openWithoutList();
+  await wait(1000);
+  DS.search.controls().scanArea.querySelector('button').click();
+  await wait(10);
+  assert.match(note(), /^Stopped\. Added page 2: .* Continue on page 3$/);
+  back();
+  await wait(5000);
   assert.equal(shown(), 'A 2');
-  assert.match(note(), /Added page 2/);
-  // Page 3 has no list to go into.
-  assert.match(takeErrors().join(), /^Cannot read properties of null \(reading 'insertBefore'\)$/);
+});
+
+// The second time, the scan sees the new list before the pass that its arrival causes.
+for (const ms of [20, 200]) {
+  test(`a new list that comes back instead after ${ms} ms ends the scan without a word`, async () => {
+    await openWithoutList();
+    await wait(ms);
+    const html = m.searchPage({ query: 'x', cards: [card('A', 50)] });
+    const page = new globalThis.DOMParser().parseFromString(html, 'text/html');
+    globalThis.document.querySelector('#search').append(page.querySelector('.s-main-slot'));
+    await wait(5000);
+    assert.equal(shown(), 'A');
+    assert.equal(note(), '');
+    assert.equal(DS.search.controls().scan.disabled, false);
+  });
+}
+
+test('a "Next" link that cannot be read is reported, and the button still works', async () => {
+  answer = (page) => [card(page, 50)];
+  await open([card('A', 50)]);
+  const link = globalThis.document.querySelector('a.s-pagination-next');
+  const address = link.getAttribute('href');
+  link.setAttribute('href', 'https://made-up:port/');
+  const { scan } = DS.search.controls();
+  for (let click = 1; click <= 2; click++) {
+    scan.click();
+    await wait(10);
+    assert.equal(note(), 'A page could not be loaded, so the scan stopped. No pages added.');
+    assert.equal(scan.disabled, false);
+  }
+  assert.deepEqual(takeErrors(), ['Invalid URL']);
+  assert.deepEqual(requests, []);
+  link.setAttribute('href', address);
+  scan.click();
+  await wait(10);
+  assert.match(note(), /^Added pages 2 to 4/);
 });
 
 test("Amazon's own sort by price, applied in place, is the order to go back to", async () => {

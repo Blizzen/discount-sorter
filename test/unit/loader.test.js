@@ -1,6 +1,6 @@
 'use strict';
 
-// What PRIVACY.md promises about "Load the whole list": requests only when
+// What PRIVACY.md promises about "Add next 3 pages" and "Load the whole list": requests only when
 // asked, one at a time, 1 to 3 seconds apart, and none after anything that means stop. The real
 // code runs on a stand-in clock; requests are answered here and nothing reaches the network.
 
@@ -15,9 +15,18 @@ const REQUEST_MS = 200;
 const BODY_MS = 100;
 
 const id = (n) => 'B0TEST' + String(n).padStart(4, '0');
+const card = (n) => m.searchCard({ asin: id(n), price: 5 });
 const item = (n) => m.wishlistItem({ id: 'I' + n, asin: id(n), title: 'x', price: 5 });
 
 const users = {
+  search: {
+    url: 'https://www.amazon.com/s?k=x',
+    html: () => m.searchPage({ query: 'x', cards: [card(1)], lastPage: 99 }),
+    more: (n) => m.searchPage({ query: 'x', page: n + 1, cards: [card(n + 1)], lastPage: 99 }),
+    button: 'Add next 3 pages',
+    most: 3,
+    showOther: () => globalThis.window.history.pushState({}, '', '/s?k=other'),
+  },
   wishlist: {
     url: 'https://www.amazon.com/hz/wishlist/ls/MADEUPLIST',
     html: () => m.wishlistPage({ items: [item(1)], more: '/more?t=1' }),
