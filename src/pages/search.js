@@ -371,12 +371,7 @@
     c.collapse.textContent = s.collapsed ? 'Show controls' : 'Hide controls';
     c.back.hidden = s.order === 'amazon';
     c.tip.hidden = s.tipSeen;
-    const scan = DS.scan && DS.scan.state;
-    if (scan && !scan.running && scan.href && scan.href !== DS.scan.here()) {
-      // Amazon showed new results in place: the next scan starts from them.
-      c.scan.disabled = false;
-      c.scanArea.textContent = '';
-    }
+    if (DS.scan) DS.scan.check();
   }
 
   function placeStrip(s) {

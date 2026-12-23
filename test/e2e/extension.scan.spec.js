@@ -66,6 +66,45 @@ test('keyboard focus stays on Cancel while the pages load', async () => {
   await expect(page.locator('.ds-scan-area [role="status"]')).toHaveCount(1);
 });
 
+/** Starts a scan, and once page 2 is there, scrolls down into the results. */
+async function scanAndScroll() {
+  await open('https://www.amazon.com/s?k=desk+lamp');
+  await page.addStyleTag({ content: '.s-main-slot > * { min-height: 600px }' });
+  await page.getByRole('button', { name: 'Add next 3 pages' }).click();
+  await expect(page.locator('[data-ds-page="2"]').first()).toBeAttached({ timeout: 10000 });
+  await page.mouse.move(600, 400);
+  await page.mouse.wheel(0, 2500);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(2000);
+  await page.waitForTimeout(200);
+}
+/** Where the results are on the screen. The strip above them can change its height by a few px. */
+const resultsTop = () =>
+  page.locator('[data-asin="B0TEST0002"]').evaluate((n) => n.getBoundingClientRect().top);
+
+test('the end of a scan does not scroll the page, with focus still on Cancel', async () => {
+  await scanAndScroll();
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  const before = await resultsTop();
+  const note = page.locator('.ds-scan-note');
+  await expect(note).toContainText('Added pages 2 to 4', { timeout: 20000 });
+  await expect(note.getByRole('link', { name: 'Continue on page 5' })).toBeFocused();
+  await page.waitForTimeout(300);
+  expect(Math.abs((await resultsTop()) - before)).toBeLessThan(2);
+});
+
+test('the end of a scan leaves focus and the page alone when focus was elsewhere', async () => {
+  await scanAndScroll();
+  await page.evaluate(() => {
+    document.activeElement.blur();
+  });
+  const before = await resultsTop();
+  const note = page.locator('.ds-scan-note');
+  await expect(note).toContainText('Added pages 2 to 4', { timeout: 20000 });
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => document.activeElement.tagName)).toBe('BODY');
+  expect(Math.abs((await resultsTop()) - before)).toBeLessThan(2);
+});
+
 test('adds at most 3 pages per search, then points to the next page', async () => {
   await open('https://www.amazon.com/s?k=desk+lamp');
   const scan = page.getByRole('button', { name: 'Add next 3 pages' });
