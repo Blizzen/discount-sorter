@@ -31,8 +31,7 @@
     let data = new WeakMap(); // what was read from each item
     const stale = new Set(); // items that the page changed since they were read
     let removed = false; // whether the page took items out since the last apply()
-    let touched = new WeakSet(); // everything in the list that may carry a mark, and a way to
-    let refs = []; // reach it, also when the page has taken it out, without keeping it alive
+    let refs = []; // every item that was read, also when the page has taken it out since
     // As the last apply() left it:
     let list = null;
     let items = [];
@@ -47,15 +46,15 @@
 
     const hasRow = (item) => !!item.querySelector('.ds-badges');
 
-    /** The facts of an item, read once, and again only when the page changes the item. */
+    /** The facts of an item, read once, and again only when the page may have changed the item. */
     function entryFor(item) {
-      const complete = document.readyState !== 'loading' || !!item.nextElementSibling;
       let entry = data.get(item);
-      if (entry && (entry.complete || !complete) && !stale.has(item)) return entry;
+      if (entry && !entry.away && !stale.has(item)) return entry;
       const d = page.read(item);
       const key = page.key(d);
-      if (entry && entry.key === key) entry.complete = complete;
-      else entry = { d, key, complete, compact: null, placedAt: 0, repeats: 0 };
+      if (!entry) refs.push(new WeakRef(item));
+      if (entry && entry.key === key) entry.away = false;
+      else entry = { d, key, away: false, compact: null, placedAt: 0, repeats: 0 };
       data.set(item, entry);
       stale.delete(item);
       return entry;
@@ -148,11 +147,6 @@
         if (!strip.isConnected) page.placeStrip(strip, ul);
         const all = itemsOf(ul);
         number(ul, all);
-        for (const child of ul.children) {
-          if (touched.has(child)) continue;
-          touched.add(child);
-          refs.push(new WeakRef(child));
-        }
         items = [];
         for (const item of all) {
           const d = DS.safely(() => process(item, s), null);
@@ -202,8 +196,8 @@
       clean(document, MARKED_SEL);
       if (ul) clean(ul, MARKED_SEL);
       for (const ref of refs) {
-        const child = ref.deref();
-        if (child && !child.isConnected) clean(child, MARKED_SEL);
+        const item = ref.deref();
+        if (item && !item.isConnected) clean(item, MARKED_SEL);
       }
       list = null;
       order = null;
@@ -213,7 +207,6 @@
       // The page's changes are not seen from here on, so everything is read again when switched on.
       data = new WeakMap();
       stale.clear();
-      touched = new WeakSet();
       refs = [];
     }
 
@@ -245,30 +238,37 @@
 
     // The numbers and the order are left alone: the page may be about to put the items back.
     function recount() {
-      onMutations(observer.takeRecords());
-      pause();
       items = items.filter((i) => i.el.parentElement === list);
       removed = false;
       DS.safely(() => setStatus(DS.settings.get()));
-      resume();
     }
 
     function markStale(records) {
       let found = false;
       let item = null;
-      for (const { target } of records) {
+      for (const record of records) {
+        const { target } = record;
         // Most changes are in the same item as the one before, and closest() is slow.
         if (item && item.contains(target)) continue;
         item = (target.nodeType === 1 ? target : target.parentElement)?.closest(page.itemSel);
-        if (!item || !data.has(item)) continue;
-        stale.add(item);
-        found = true;
+        if (item && data.has(item)) {
+          stale.add(item);
+          found = true;
+        }
+        if (item) continue;
+        // Changes in an item outside the page go unseen, so it is read again if it comes back.
+        for (const n of record.removedNodes) {
+          if (n.nodeType !== 1 || n.isConnected) continue;
+          for (const out of [n, ...n.querySelectorAll(page.itemSel)]) {
+            if (data.has(out)) data.get(out).away = true;
+          }
+        }
       }
       return found;
     }
 
     function relevant(node) {
-      if (node.nodeType !== 1 || node.classList.contains('ds-ui')) return false;
+      if (node.nodeType !== 1) return false;
       const sel = page.listSel + ',' + page.itemSel;
       return node.matches(sel) || !!node.querySelector(sel);
     }
