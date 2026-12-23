@@ -59,8 +59,9 @@
   /**
    * Every reference price on a card in the currency of its price, with what its label says it
    * is. One in another currency cannot be compared with the price, so it is left out.
+   * text: the visible text of scope, when it is already known.
    */
-  function referencePrices(scope, store, currency) {
+  function referencePrices(scope, store, currency, text) {
     const refs = [];
     for (const p of scope.querySelectorAll('.a-price.a-text-price, .a-text-price.a-price')) {
       if (p.closest('.ds-ui') || hiddenWithin(p, scope)) continue;
@@ -76,13 +77,13 @@
     }
     if (!refs.length) {
       // Some layouts print the reference as plain text.
-      const text = DS.visibleText(scope);
+      const visible = text == null ? DS.visibleText(scope) : text;
       const re = new RegExp(
         String.raw`\b(List Price|List|Typical price|Typical|Was|RRP)\s*:\s*(${DS.money.pattern(store, currency)})`,
         'gi',
       );
       let m;
-      while ((m = re.exec(text))) {
+      while ((m = re.exec(visible))) {
         const kind = P().classifyLabel(m[1]);
         const amount = DS.money.amountIn(m[2], store, currency);
         if (amount != null) refs.push({ kind, amount, label: m[1] });
@@ -146,10 +147,10 @@
     const inCart = /see price in cart|click to see price/i.test(text);
     const now = currentPrice(recipe, store) || (recipe !== card ? currentPrice(card, store) : null);
     const currency = now ? now.currency : null;
-    let refs = referencePrices(recipe, store, currency);
+    let refs = referencePrices(recipe, store, currency, recipe === card ? text : null);
     if (recipe !== card && !refs.some((r) => P().REF_WORDS[r.kind])) {
       refs = refs.concat(
-        referencePrices(card, store, currency).filter((r) => P().REF_WORDS[r.kind]),
+        referencePrices(card, store, currency, text).filter((r) => P().REF_WORDS[r.kind]),
       );
     }
     const asin = card.getAttribute('data-asin') || null;
@@ -278,7 +279,7 @@
       url: asin ? '/dp/' + asin : null,
       price,
       currency,
-      refs: referencePrices(li, store, currency),
+      refs: referencePrices(li, store, currency, text),
       coupon: P().parseCoupon(text, store, currency),
       inCart: false,
       sponsored: false,
