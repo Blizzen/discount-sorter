@@ -79,7 +79,9 @@
         const focusable = [...box.querySelectorAll('a[href], button')];
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
+        // The box itself has focus right after opening.
+        const atStart = document.activeElement === first || document.activeElement === box;
+        if (e.shiftKey && atStart) {
           e.preventDefault();
           last.focus();
         } else if (!e.shiftKey && document.activeElement === last) {
