@@ -48,6 +48,16 @@ test('search: badges, status line and the 1-year low in the pop-up', async () =>
   await shows(page, '.ds-yearlow', '1-year low: $24.99. The price now is 20% above it.');
 });
 
+test('search: prices in another currency keep it', async () => {
+  const page = await open(SEARCH, '.ds-status', (u) =>
+    u.pathname === '/s' ? 'search-us-abroad.html' : null,
+  );
+  await shows(page, '[data-asin="B0TESTVN01"] .ds-coupon', `Coupon ${M}VND\u00a050,000`);
+  await page.click('[data-asin="B0TESTVN03"] .ds-badge');
+  await shows(page, '.ds-math', 'Typical price€41.25Price now€27.50You save€13.75 (33%)');
+  await shows(page, 'option[value="saved"]', 'VND saved');
+});
+
 test('search: adds the next 3 pages', async () => {
   const page = await open(SEARCH, '.ds-strip');
   await page.click('.ds-strip button', 'Add next 3 pages');

@@ -197,3 +197,33 @@ out(
   'wishlist-more-2.html',
   m.wishlistMore({ items: [wl(8, { price: 5, drop: { pct: 75, was: 20 } })] }),
 );
+
+// What a shopper abroad can see: the same store, with prices in another currency.
+const { vnd, eur } = m.ABROAD;
+const abroad = (n, opts) =>
+  m.searchCard({ asin: `B0TESTVN0${n}`, index: n, currency: vnd, ...opts });
+out(
+  'search-us-abroad.html',
+  m.searchPage({
+    cards: [
+      abroad(1, {
+        title: 'Lamp in dong',
+        price: 919222,
+        ref: { label: 'Typical:', amount: 1225629 },
+        coupon: m.coupons.saveOld(m.money(50000, vnd)),
+      }),
+      abroad(2, {
+        title: 'Lamp in dong with a % coupon',
+        price: 262650,
+        ref: { label: 'List:', amount: 525300 },
+        coupon: m.coupons.applied('5%'),
+      }),
+      abroad(3, {
+        title: 'Lamp in euros',
+        currency: eur,
+        price: 27.5,
+        ref: { label: 'Typical:', amount: 41.25 },
+      }),
+    ],
+  }),
+);
