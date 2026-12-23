@@ -66,6 +66,17 @@ test('search: Cancel stops a request that has no answer yet', async () => {
   expect(pages()).toBe(1);
 });
 
+test('search: an unexpected error is in the console, without page content', async () => {
+  const page = await open(SEARCH, '.ds-strip', (u) =>
+    u.searchParams.has('page') ? 'search-us-bad-link.html' : null,
+  );
+  await page.click('.ds-strip button', 'Add next 3 pages');
+  await shows(page, '.ds-scan-note', /^A page could not be loaded/);
+  expect(firefox.takeErrors()).toEqual([
+    'Discount Sorter: TypeError: An address on the page is not valid',
+  ]);
+});
+
 test('search: the order is kept after a reload', async () => {
   const page = await open(SEARCH, '.ds-strip');
   await page.run(() => {

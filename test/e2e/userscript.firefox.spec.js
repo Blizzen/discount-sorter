@@ -9,9 +9,10 @@ const M = '−';
 let browser;
 let context;
 let page;
+let takeErrors;
 
 test.beforeEach(async () => {
-  ({ browser, context } = await launchUserscript());
+  ({ browser, context, takeErrors } = await launchUserscript());
   await routeFixtures(context);
   page = await context.newPage();
 });
@@ -57,6 +58,20 @@ test('search: page scan adds the next 3 pages', async () => {
   await expect(page.locator('.ds-scan-note')).toContainText('Added pages 2 to 4: 12 more results', {
     timeout: 20000,
   });
+});
+
+test('an unexpected error is in the console, without page content', async () => {
+  await context.unrouteAll();
+  await routeFixtures(context, (u) =>
+    u.searchParams.has('page') ? 'search-us-bad-link.html' : null,
+  );
+  await page.goto('https://www.amazon.com/s?k=desk+lamp');
+  await page.getByRole('button', { name: 'Add next 3 pages' }).click();
+  await expect(page.locator('.ds-scan-note')).toContainText('A page could not be loaded');
+  const [error, ...more] = takeErrors();
+  expect(error).toMatch(/^Discount Sorter: TypeError: /);
+  expect(error).not.toContain('made-up');
+  expect(more).toEqual([]);
 });
 
 test('product page card and wishlist strip', async () => {
