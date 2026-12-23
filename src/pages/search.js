@@ -211,7 +211,7 @@
       },
       el('option', { value: 'amazon' }, "Amazon's order"),
       el('option', { value: 'pct' }, '% off'),
-      el('option', { value: 'saved' }, `${currencySign()} saved`),
+      el('option', { value: 'saved' }, `${state.store.sign} saved`),
       el('option', { value: 'price' }, 'Price after coupon'),
     );
 
@@ -267,7 +267,7 @@
     c.moreBody = el(
       'div',
       { id: moreId, className: 'ds-row ds-more', role: 'group', 'aria-label': 'More filters' },
-      el('label', { className: 'ds-field' }, `Saved at least ${currencySign()}`, minSaved),
+      el('label', { className: 'ds-field' }, `Saved at least ${state.store.sign}`, minSaved),
       checkbox('couponsOnly', 'Coupons only'),
       checkbox('dealsOnly', 'Deals only'),
       checkbox('dim', 'Dim instead of hide'),
@@ -357,10 +357,6 @@
       ),
       c.body,
     );
-  }
-
-  function currencySign() {
-    return state.store && state.store.currency === 'GBP' ? '£' : '$';
   }
 
   function syncControls() {

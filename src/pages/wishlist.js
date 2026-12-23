@@ -167,11 +167,7 @@
       },
       el('option', { value: 'list' }, 'List order'),
       el('option', { value: 'dropPct' }, '% dropped since added'),
-      el(
-        'option',
-        { value: 'dropSaved' },
-        `${state.store.currency === 'GBP' ? '£' : '$'} dropped since added`,
-      ),
+      el('option', { value: 'dropSaved' }, `${state.store.sign} dropped since added`),
       el('option', { value: 'pct' }, 'Current % off'),
     );
     c.only = el('input', {

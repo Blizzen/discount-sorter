@@ -8,33 +8,6 @@ setupDom();
 const DS = loadLib();
 const P = DS.price;
 
-test('parseAmount reads the formats of all four stores', () => {
-  assert.equal(P.parseAmount('$1,299.99'), 1299.99);
-  assert.equal(P.parseAmount('$29.99'), 29.99);
-  assert.equal(P.parseAmount('£12.50'), 12.5);
-  assert.equal(P.parseAmount('CDN$ 5.00'), 5);
-  assert.equal(P.parseAmount('A$19.95'), 19.95);
-  assert.equal(P.parseAmount('$1,299'), 1299);
-  assert.equal(P.parseAmount('$0.99'), 0.99);
-  assert.equal(P.parseAmount('$12,345,678.90'), 12345678.9);
-});
-
-test('parseAmount copes with other number formats and bad input', () => {
-  assert.equal(P.parseAmount('1.299,99 €'), 1299.99);
-  assert.equal(P.parseAmount('12,5'), 12.5);
-  assert.equal(P.parseAmount('Free'), null);
-  assert.equal(P.parseAmount(''), null);
-  assert.equal(P.parseAmount(null), null);
-});
-
-test('formatMoney writes each store currency', () => {
-  const { STORES, formatMoney } = DS.stores;
-  assert.equal(formatMoney(1299.99, STORES['www.amazon.com']), '$1,299.99');
-  assert.equal(formatMoney(8.5, STORES['www.amazon.co.uk']), '£8.50');
-  assert.equal(formatMoney(5, STORES['www.amazon.ca']), '$5.00');
-  assert.equal(formatMoney(19.95, STORES['www.amazon.com.au']), '$19.95');
-});
-
 test('classifyLabel knows each reference price', () => {
   assert.equal(P.classifyLabel('Typical:'), 'typical');
   assert.equal(P.classifyLabel('Typical price:'), 'typical');
@@ -113,7 +86,7 @@ test('priceAfterCoupon applies each coupon kind', () => {
 
 test('a 20% coupon shows as 20%, never 19 (float rounding)', () => {
   // 1 - 8 / 10 is 0.19999999999999996 in floating point.
-  assert.equal(P.percentOff(10, 8), 20);
+  assert.equal(P.shownPercent(P.exactPercentOff(10, 8)), 20);
   const a = P.analyze({ price: 10, refs: [], coupon: { kind: 'pct', value: 20 } });
   assert.equal(a.couponPrice, 8);
   assert.equal(a.total, 20);
@@ -123,13 +96,13 @@ test('a 20% coupon shows as 20%, never 19 (float rounding)', () => {
   assert.equal(b.total, 20);
 });
 
-test('percentOff and shownPercent', () => {
-  assert.equal(P.percentOff(44.99, 29.99), 33.3);
+test('exactPercentOff and shownPercent', () => {
+  assert.equal(P.round1(P.exactPercentOff(44.99, 29.99)), 33.3);
   assert.equal(P.shownPercent(33.3), 33);
   assert.equal(P.shownPercent(19.95), 20);
-  assert.equal(P.percentOff(10, 10), 0);
-  assert.equal(P.percentOff(10, 12), 0);
-  assert.equal(P.percentOff(0, 5), 0);
+  assert.equal(P.exactPercentOff(10, 10), 0);
+  assert.equal(P.exactPercentOff(10, 12), 0);
+  assert.equal(P.exactPercentOff(0, 5), 0);
 });
 
 test('the badge number is rounded once: 24.46% off shows as 24, not 25', () => {
@@ -194,24 +167,6 @@ test('level darkens as the discount grows', () => {
     [0, 5, 10, 25, 40, 60, 90].map((p) => P.level(p)),
     [0, 1, 2, 3, 4, 5, 5],
   );
-});
-
-test('parseAmount reads thousands split by a space, as in "1 299,99 $"', () => {
-  assert.equal(P.parseAmount('1\u00a0299,99 $'), 1299.99);
-  assert.equal(P.parseAmount('1\u202f299,99 $'), 1299.99);
-  assert.equal(P.parseAmount('12 345,00 $'), 12345);
-  // A space alone does not join numbers that are not groups of three.
-  assert.equal(P.parseAmount('5 10'), 5);
-  assert.equal(P.parseAmount('19.99 299 sold'), 19.99);
-  // Without cents, the groups are one number only when a currency sign follows.
-  assert.equal(P.parseAmount('1 299 $'), 1299);
-  assert.equal(P.parseAmount('1\u00a0299\u00a0$'), 1299);
-  assert.equal(P.parseAmount('12 345 678 €'), 12345678);
-  assert.equal(P.parseAmount('$5\u00a0100 count'), 5);
-  assert.equal(P.parseAmount('$5 100 count'), 5);
-  // With the sign in front, the next group is another number.
-  assert.equal(P.parseAmount('$5 100.00'), 5);
-  assert.equal(P.parseAmount('$24 500 $'), 24);
 });
 
 test('the price after a coupon rounds half a cent up, whatever the float noise', () => {

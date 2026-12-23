@@ -203,7 +203,7 @@ test('real product page: the blank screen reader price falls back to the split p
     '#corePriceDisplay_desktop_feature_div .priceToPay',
   );
   assert.equal(pay.querySelector('.a-offscreen').textContent.trim(), '');
-  assert.equal(DS.card.amountOf(pay), 9.99);
+  assert.equal(DS.money.amountOf(pay), 9.99);
 });
 
 test('real bot wall counts as a captcha for the scan and the 1-year low', async () => {

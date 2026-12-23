@@ -39,35 +39,6 @@
     return '';
   }
 
-  /**
-   * The amount from the visual half of a split price: symbol, whole part and fraction. The
-   * whole part holds the decimal point in its own span, so only its digits are kept.
-   */
-  function splitAmount(priceEl) {
-    const whole = priceEl.querySelector('.a-price-whole');
-    if (!whole) return null;
-    let digits = '';
-    for (const n of whole.childNodes) {
-      if (n.nodeType === 1 && n.matches('.a-price-decimal')) continue;
-      digits += n.textContent;
-    }
-    digits = digits.replace(/\D/g, '');
-    if (!digits) return null;
-    const fractionEl = priceEl.querySelector('.a-price-fraction');
-    const fraction = fractionEl ? fractionEl.textContent.replace(/\D/g, '') : '';
-    const value = parseFloat(fraction ? `${digits}.${fraction}` : digits);
-    return Number.isFinite(value) ? value : null;
-  }
-
-  function amountOf(priceEl) {
-    const off = priceEl.querySelector('.a-offscreen');
-    if (off && DS.normalize(off.textContent)) return P().parseAmount(off.textContent);
-    // Product pages can leave the screen reader copy blank and show only the split parts.
-    const split = splitAmount(priceEl);
-    if (split != null) return split;
-    return P().parseAmount(DS.visibleText(priceEl));
-  }
-
   function isStruck(priceEl) {
     if (priceEl.getAttribute('data-a-strike') === 'true') return true;
     if (priceEl.closest('s, del, strike')) return true;
@@ -79,7 +50,7 @@
     const sel = '.a-price:not(.a-text-price):not([data-a-strike="true"])';
     for (const p of scope.querySelectorAll(sel)) {
       if (p.closest('.ds-ui') || hiddenWithin(p, scope)) continue;
-      const amount = amountOf(p);
+      const amount = DS.money.amountOf(p);
       if (amount != null && amount > 0) return { el: p, amount };
     }
     return null;
@@ -90,7 +61,7 @@
     const refs = [];
     for (const p of scope.querySelectorAll('.a-price.a-text-price, .a-text-price.a-price')) {
       if (p.closest('.ds-ui') || hiddenWithin(p, scope)) continue;
-      const amount = amountOf(p);
+      const amount = DS.money.amountOf(p);
       if (amount == null) continue;
       const label = labelBefore(p, scope);
       let kind = P().classifyLabel(label);
@@ -104,13 +75,13 @@
       // Some layouts print the reference as plain text.
       const text = DS.visibleText(scope);
       const re = new RegExp(
-        String.raw`\b(List Price|List|Typical price|Typical|Was|RRP)\s*:\s*(${P().MONEY})`,
+        String.raw`\b(List Price|List|Typical price|Typical|Was|RRP)\s*:\s*(${DS.money.MONEY})`,
         'gi',
       );
       let m;
       while ((m = re.exec(text))) {
         const kind = P().classifyLabel(m[1]);
-        refs.push({ kind, amount: P().parseAmount(m[2]), label: m[1] });
+        refs.push({ kind, amount: DS.money.parseAmount(m[2]), label: m[1] });
       }
     }
     return refs;
@@ -235,7 +206,7 @@
     const block = productPriceBlock(doc);
     if (!block) return null;
     const pay = block.querySelector('.priceToPay, .apexPriceToPay, .reinventPricePriceToPayMargin');
-    const now = (pay && { amount: amountOf(pay) }) || currentPrice(block);
+    const now = (pay && { amount: DS.money.amountOf(pay) }) || currentPrice(block);
     if (!now || now.amount == null) return null;
     const text = productText(doc);
     const asinInput = doc.querySelector('input#ASIN, input[name="ASIN"]');
@@ -260,12 +231,12 @@
   function parseDrop(text) {
     const m = DS.normalize(text).match(
       new RegExp(
-        String.raw`price dropped\s*(\d{1,2}(?:\.\d+)?)\s*%\s*\(?\s*was\s*(${P().MONEY})\s*when added`,
+        String.raw`price dropped\s*(\d{1,2}(?:\.\d+)?)\s*%\s*\(?\s*was\s*(${DS.money.MONEY})\s*when added`,
         'i',
       ),
     );
     if (!m) return null;
-    return { pct: Number(m[1]), was: P().parseAmount(m[2]) };
+    return { pct: Number(m[1]), was: DS.money.parseAmount(m[2]) };
   }
 
   /** The product of a result card or wishlist item, or null. */
@@ -308,7 +279,7 @@
       d.drop = {
         was: drop.was,
         pct: P().shownPercent(P().exactPercentOff(drop.was, price)),
-        saved: P().roundCents(drop.was - price),
+        saved: DS.money.roundCents(drop.was - price),
       };
     } else if (drop) {
       d.drop = { was: drop.was, pct: Math.round(drop.pct), saved: 0 };
@@ -334,7 +305,6 @@
     flagsFromText,
     labelBefore,
     productUrl,
-    amountOf,
     hiddenWithin,
   };
 })(globalThis);

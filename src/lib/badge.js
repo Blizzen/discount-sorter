@@ -5,7 +5,7 @@
   const { el, MINUS } = DS;
 
   function money(amount, store) {
-    return DS.stores.formatMoney(amount, store);
+    return DS.money.formatMoney(amount, store);
   }
 
   function refWord(d) {
@@ -175,7 +175,7 @@
           el('dt', null, 'Price now'),
           el('dd', null, m(d.price)),
           el('dt', null, 'You save'),
-          el('dd', null, `${m(DS.price.roundCents(d.ref.amount - d.price))} (${d.pct}%)`),
+          el('dd', null, `${m(DS.money.roundCents(d.ref.amount - d.price))} (${d.pct}%)`),
         ),
       );
     } else {
@@ -188,7 +188,7 @@
     }
     if (d.couponPrice != null) {
       const c = d.coupon;
-      const cut = DS.price.roundCents(d.price - d.couponPrice);
+      const cut = DS.money.roundCents(d.price - d.couponPrice);
       let how;
       if (c.kind === 'pct') how = `${DS.price.round1(c.value)}% off`;
       else if (c.kind === 'amount') how = `${m(c.value)} off`;

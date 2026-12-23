@@ -1,37 +1,11 @@
-// Reading prices, reference prices and coupons from text, and the discount math.
+// What price labels and coupons mean, and the discount math. Reading and writing the amounts
+// themselves is in money.js.
 // Everything here works on plain values, so it can be tested without a page.
 (function (root) {
   'use strict';
   const DS = (root.DS = root.DS || {});
 
-  // Thousands split by a space, as amazon.ca writes them in French. The space counts only when
-  // cents or a currency sign follow, so "$5 100 count" is not read as 5100.
-  const SPACED = /(?<![$£€]\s?)\d{1,3}(?:\s\d{3})+(?:[.,]\d{2}(?!\d)|(?=\s?[$£€]))/;
-  const AMOUNT = new RegExp(`${SPACED.source}|\\d[\\d.,]*`);
-
-  /**
-   * Reads the first amount in a price text: "$1,299.99", "£8.50", "CDN$ 5", "1.299,99 €",
-   * "1 299,99 $".
-   */
-  function parseAmount(text) {
-    if (text == null) return null;
-    const m = String(text).match(AMOUNT);
-    if (!m) return null;
-    const s = m[0].replace(/\s/g, '').replace(/[.,]+$/, '');
-    const lastSep = Math.max(s.lastIndexOf('.'), s.lastIndexOf(','));
-    const decimals = lastSep >= 0 ? s.length - lastSep - 1 : 0;
-    let normalized;
-    if (lastSep >= 0 && decimals > 0 && decimals <= 2) {
-      normalized = s.slice(0, lastSep).replace(/[.,]/g, '') + '.' + s.slice(lastSep + 1);
-    } else {
-      normalized = s.replace(/[.,]/g, '');
-    }
-    const value = parseFloat(normalized);
-    return Number.isFinite(value) ? value : null;
-  }
-
   const round1 = (n) => Math.round(n * 10) / 10;
-  const roundCents = (n) => Math.round(n * 100) / 100;
 
   /**
    * What a reference price label means.
@@ -76,7 +50,7 @@
   // Which reference wins when a card shows more than one.
   const REF_PRIORITY = ['typical', 'was', 'list', 'rrp', 'low30'];
 
-  const MONEY = String.raw`(?:[A-Z]{1,3}\s?)?[$£€]\s?\d[\d,]*(?:\.\d{1,2})?`;
+  const { MONEY, parseAmount, roundCents } = DS.money;
   const PCT = String.raw`(\d{1,2}(?:\.\d+)?)\s?%`;
   const WORD = String.raw`(?:coupon|voucher)`;
 
@@ -148,11 +122,6 @@
     return (1 - now / reference) * 100;
   }
 
-  /** Percent off to one decimal, for text that shows a decimal. */
-  function percentOff(reference, now) {
-    return round1(exactPercentOff(reference, now));
-  }
-
   /**
    * The whole number shown on badges, rounded once from the unrounded value. The tiny nudge
    * keeps float noise, such as 19.99999 for an exact 20, from showing one point low.
@@ -217,20 +186,16 @@
   }
 
   DS.price = {
-    parseAmount,
     classifyLabel,
     parseCoupon,
     priceAfterCoupon,
     exactPercentOff,
-    percentOff,
     shownPercent,
     level,
     chooseReference,
     analyze,
     round1,
-    roundCents,
     REF_WORDS,
     REF_MEANINGS,
-    MONEY,
   };
 })(globalThis);

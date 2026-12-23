@@ -7,7 +7,7 @@
   const YEAR = String.raw`(?:the\s+)?(?:last|past)?\s*(?:365\s+days|12\s+months|year|1[- ]year)`;
 
   function textPatterns() {
-    const M = DS.price.MONEY;
+    const M = DS.money.MONEY;
     return [
       new RegExp(String.raw`lowest price in\s+${YEAR}\s*:?\s*(${M})`, 'i'),
       new RegExp(String.raw`1[- ]year low\s*:?\s*(${M})`, 'i'),
@@ -24,7 +24,7 @@
 
   function numberFrom(value) {
     if (typeof value === 'number') return plausibleMoney(value);
-    if (typeof value === 'string') return plausibleMoney(DS.price.parseAmount(value));
+    if (typeof value === 'string') return plausibleMoney(DS.money.parseAmount(value));
     if (value && typeof value === 'object') {
       return numberFrom(value.amount != null ? value.amount : value.value);
     }
@@ -103,7 +103,7 @@
     for (const re of textPatterns()) {
       const m = text.match(re);
       if (m) {
-        const amount = DS.price.parseAmount(m[1]);
+        const amount = DS.money.parseAmount(m[1]);
         if (amount) return amount;
       }
     }
