@@ -3,37 +3,33 @@
   'use strict';
   const DS = (root.DS = root.DS || {});
 
-  // prefixes: letters that can stand before the sign of the store's own currency, as in "CDN$ 5".
+  // marks: how the store's own currency can be written, first its usual sign.
   const STORES = {
     'www.amazon.com': {
       id: 'us',
       currency: 'USD',
-      sign: '$',
-      prefixes: ['US'],
+      marks: ['$', 'US$', 'USD'],
       locale: 'en-US',
       listWord: 'List',
     },
     'www.amazon.ca': {
       id: 'ca',
       currency: 'CAD',
-      sign: '$',
-      prefixes: ['CDN', 'CA', 'C'],
+      marks: ['$', 'CA$', 'CDN$', 'C$', 'CAD'],
       locale: 'en-CA',
       listWord: 'List',
     },
     'www.amazon.co.uk': {
       id: 'uk',
       currency: 'GBP',
-      sign: '£',
-      prefixes: [],
+      marks: ['£', 'GBP'],
       locale: 'en-GB',
       listWord: 'RRP',
     },
     'www.amazon.com.au': {
       id: 'au',
       currency: 'AUD',
-      sign: '$',
-      prefixes: ['AU', 'A'],
+      marks: ['$', 'AU$', 'A$', 'AUD'],
       locale: 'en-AU',
       listWord: 'RRP',
     },

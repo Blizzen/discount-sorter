@@ -39,7 +39,7 @@ test('prices in another currency are explained in that currency', async () => {
   await page.reload();
   await expect(items('B0TESTVN01')).toHaveText([`${M}25% vs Typical`, `Coupon ${M}VND 50,000`]);
   await expect(items('B0TESTVN02')).toHaveText([`${M}50% vs List`, `Coupon ${M}5%`]);
-  await expect(items('B0TESTVN03')).toHaveText([`${M}33% vs Typical`]);
+  await expect(items('B0TESTVN03')).toHaveText([`${M}25% vs Typical`]);
   await row('B0TESTVN02').locator('.ds-badge').click();
   const pop = page.locator('.ds-pop');
   await expect(pop).toContainText('You saveVND 262,650 (50%)');
@@ -49,14 +49,13 @@ test('prices in another currency are explained in that currency', async () => {
   await expect(pop).toContainText('Amazon shows no 1-year low for this item.');
   await expect(pop).not.toContainText('$');
   await page.keyboard.press('Escape');
-  // The one result in euros cannot be compared by amount, so it comes last.
   const order = page.getByLabel('Order these results');
   await expect(order.locator('option[value="saved"]')).toHaveText('VND saved');
   await order.selectOption('price');
   const asins = page.locator('.s-main-slot > [data-asin]');
   await expect
     .poll(() => asins.evaluateAll((all) => all.map((n) => n.dataset.asin.slice(-1))))
-    .toEqual(['2', '1', '3']);
+    .toEqual(['3', '2', '1']);
 });
 
 test('a card shows at most three items, Prime-only first among trust signals', async () => {

@@ -3,7 +3,7 @@
 //
 // Amazon can show a shopper abroad prices in another currency than the store's own. Every price
 // is therefore read together with its currency: null for the store's own, else how the page
-// writes it, as { id, mark, before, gap, group, point, digits, lakh }. Two amounts may be
+// writes it, as { id, mark, before, gap, group, point, digits }. Two amounts may be
 // compared only when same() says their currencies are the same.
 (function (root) {
   'use strict';
@@ -35,45 +35,16 @@
     return Number.isFinite(value) ? value : null;
   }
 
-  // The number in an amount of another currency. As above, thousands split by a space need
-  // something that shows where the number ends.
-  const GROUPED = String.raw`\d{1,3}(?:[\s'’]\d{3})+`;
-  const PLAIN = String.raw`\d[\d.,]*`;
-  const NUMBER_AFTER_MARK = String.raw`${GROUPED}(?:[.,]\d{1,3}(?!\d)|(?=\s*$))|${PLAIN}`;
-  const NUMBER_BEFORE_MARK = String.raw`${GROUPED}(?:[.,]\d{1,3})?|${PLAIN}`;
-
-  let codes = null; // the three-letter codes the browser knows
-  let marked = null; // finds each amount with a currency mark
-
-  function prepare() {
-    if (marked) return;
-    codes = new Set(Intl.supportedValuesOf('currency'));
-    const code = `(?:${[...codes].join('|')})`;
-    // Before the number: "€", "CDN$", "US $" or "EUR". After it: "€", "$ US" or "EUR".
-    const before = String.raw`(?:(?:(?<!\p{L})(?<l1>[A-Z]{1,3})(?<s1>\s?))?(?<sign1>\p{Sc})|(?<!\p{L})(?<code1>${code}))`;
-    const after = String.raw`(?:(?<sign2>\p{Sc})(?:(?<s2>\s?)(?<l2>[A-Z]{2,3})(?!\p{L}))?|(?<code2>${code})(?!\p{L}))`;
-    marked = new RegExp(
-      String.raw`${before}(?<gap1>\s?)(?<n1>${NUMBER_AFTER_MARK})` +
-        String.raw`|(?<![\d.,])(?<n2>${NUMBER_BEFORE_MARK})(?<gap2>\s?)${after}(?!\s?\d)`,
-      'u',
-    );
-  }
-
-  /** The currency mark next to a number, or null when it is the store's own. */
-  function foreignMark(g, store) {
-    const code = g.code1 || g.code2;
-    if (code) return code === store.currency ? null : code;
-    const sign = g.sign1 || g.sign2;
-    const letters = g.l1 || g.l2 || '';
-    const space = g.s1 || g.s2 || '';
-    const own = letters === store.currency || store.prefixes.includes(letters);
-    // Letters are part of the mark when they touch the sign in front of the number, as in "HK$5".
-    // Elsewhere they can be a word, so they must name a currency: "$ US" or "USD $".
-    const named = codes.has(letters) || codes.has(letters + 'D');
-    if (!letters || !(own || named || (g.l1 && !space))) return sign === store.sign ? null : sign;
-    if (own && sign === store.sign) return null;
-    return g.sign1 ? letters + space + sign : sign + space + letters;
-  }
+  // A price element holds only a price, so its currency mark is what touches the number: a sign
+  // with up to three capital letters in front, or three capital letters.
+  const MARK = String.raw`((?:(?<!\p{L})[A-Z]{1,3})?\p{Sc}|(?<!\p{L})[A-Z]{3}(?!\p{L}))`;
+  // As above, thousands split by a space need something that shows where the number ends.
+  const GROUPED = String.raw`\d{1,3}(?:\s\d{3})+`;
+  const MARK_FIRST = new RegExp(
+    String.raw`${MARK}(\s?)(${GROUPED}(?:[.,]\d{1,3}(?!\d)|(?=\s*$))|\d[\d.,]*)`,
+    'u',
+  );
+  const MARK_LAST = new RegExp(String.raw`(${GROUPED}(?:[.,]\d{1,3})?|\d[\d.,]*)(\s?)${MARK}`, 'u');
 
   /** The value of a number in another currency, and how it is written. */
   function readNumber(text, mark, before) {
@@ -85,7 +56,7 @@
       // "8.251" is 8 dinars, but 8251 in most currencies. After another separator, as in
       // "1,250.500", the last one always starts the decimals.
       const three =
-        codes.has(mark) &&
+        /^[A-Z]{3}$/.test(mark) &&
         new Intl.NumberFormat('en', { style: 'currency', currency: mark }).resolvedOptions()
           .maximumFractionDigits === 3;
       if (/\D/.test(s.slice(0, at)) || (three && (s[at] === '.' || !before))) digits = 3;
@@ -97,7 +68,7 @@
     // A price too small to show how thousands are split leaves only a guess.
     if (group == null) group = whole.length > 3 ? '' : point === ',' ? '\u00a0' : ',';
     if (!point) point = group === ',' || group === '' ? '.' : ',';
-    return { amount, digits, point, group, lakh: /\d,\d\d,\d{3}/.test(whole) };
+    return { amount, digits, point, group };
   }
 
   /**
@@ -105,23 +76,22 @@
    * mark is not known gets a currency with an empty mark, so it is never shown with a wrong one.
    */
   function read(text, store) {
-    prepare();
     const t = String(text == null ? '' : text).replace(/\s{2,}|[\t\r\n]/g, ' ');
-    const g = (t.match(marked) || {}).groups;
-    const mark = g ? foreignMark(g, store) : null;
-    if (mark) {
-      const before = !!g.n1;
-      const { amount, ...style } = readNumber(g.n1 || g.n2, mark, before);
-      const gap = (before ? g.gap1 : g.gap2) || '';
-      return { amount, currency: { id: mark.replace(/\s/g, ''), mark, before, gap, ...style } };
+    const first = t.match(MARK_FIRST);
+    const [, a, gap, b] = first || t.match(MARK_LAST) || [];
+    const [mark, number] = first ? [a, b] : [b, a];
+    if (mark && !store.marks.includes(mark)) {
+      const { amount, ...style } = readNumber(number, mark, !!first);
+      return { amount, currency: { id: mark, mark, before: !!first, gap, ...style } };
     }
     const amount = parseAmount(text);
     if (amount == null) return null;
-    if (g || t.includes(store.sign) || !/[\p{L}\p{Sc}]/u.test(t)) return { amount, currency: null };
-    const number = t.match(AMOUNT)[0];
-    if (/\d/.test(t.replace(number, ''))) return null;
+    const own = mark || t.includes(store.marks[0]) || !/[\p{L}\p{Sc}]/u.test(t);
+    if (own) return { amount, currency: null };
+    const found = t.match(AMOUNT)[0];
+    if (/\d/.test(t.replace(found, ''))) return null;
+    const { amount: value, ...style } = readNumber(found, '', true);
     const id = t.replace(/[\d\s.,]/g, '');
-    const { amount: value, ...style } = readNumber(number.replace(/\s$/, ''), '', true);
     return { amount: value, currency: { id, mark: '', before: true, gap: '', ...style } };
   }
 
@@ -164,27 +134,20 @@
     return found && { amount: split.amount, currency: found.currency };
   }
 
-  const literal = (text) => text.replace(/[$.*+?^()[\]{}|\\]/g, '\\$&').replace(/\s/g, '\\s?');
-
   /**
    * An amount in running text with the mark of the given currency, as part of a longer pattern
-   * with the i flag. Read what it finds with amountIn, which also refuses "HK$5" for "$".
+   * with the i flag. The words around it are English, so the number is written the English way.
+   * Read what it finds with amountIn, which refuses "HK$5" for "$" and "NEUR 5" for "EUR".
    */
   function pattern(store, currency) {
-    const letters = String.raw`(?:[A-Z]{1,3}\s?)?`;
-    if (!currency) return String.raw`${letters}${literal(store.sign)}\s?\d[\d,]*(?:\.\d{1,2})?`;
-    const { mark, before, group } = currency;
+    const { mark, before, digits } = currency || { mark: store.marks[0], before: true };
     if (!mark) return '(?!)';
-    if (!before) {
-      const end = /[A-Z]$/.test(mark) ? '(?![A-Z])' : '';
-      return String.raw`(?<![\d.,])(?:${NUMBER_BEFORE_MARK})\s?${literal(mark)}${end}(?!\s?\d)`;
-    }
-    const start = /^[A-Z]/.test(mark) ? '(?<![A-Z])' : letters;
-    const cents = String.raw`\d+(?:[.,]\d{3})*[.,]\d{1,2}`;
-    // Without cents, a number that another group follows, as in "1 299", can be cut short.
-    const plain = String.raw`\d+(?:[.,]\d+)*(?![\s'’]\d{3}(?!\d))`;
-    const grouped = /[\s'’]/.test(group) ? String.raw`${GROUPED}(?:[.,]\d{1,3})?|` : '';
-    return String.raw`${start}${literal(mark)}\s?(?:${grouped}${cents}|${plain})(?!\d|[.,]\d)`;
+    const sign = mark.replace(/\p{Sc}/u, '\\$&');
+    const number = String.raw`\d[\d,]*(?:\.\d{1,${digits === 3 ? 3 : 2}})?`;
+    if (!before) return String.raw`(?<![\d.,]|\d\s)${number}\s?${sign}(?![A-Z])`;
+    // Another way to write a number is not read, rather than read in part.
+    const end = currency ? String.raw`(?![.,]?\d|\s\d{3})` : '';
+    return String.raw`(?:[A-Z]{1,3}\s?)?${sign}\s?${number}${end}`;
   }
 
   /** The amount in a text that pattern found, or null when it is in another currency. */
@@ -200,29 +163,9 @@
     return idOf(a) === idOf(b);
   }
 
-  /** The currency of most of these items, not counting items without a price. */
-  function mostUsed(items) {
-    const counts = new Map();
-    let best = null;
-    for (const d of items) {
-      if (!d || !d.readable) continue;
-      const entry = counts.get(idOf(d.currency)) || { currency: d.currency || null, count: 0 };
-      entry.count += 1;
-      counts.set(idOf(d.currency), entry);
-    }
-    for (const entry of counts.values()) if (!best || entry.count > best.count) best = entry;
-    return best && best.currency;
-  }
-
-  /** A test for the items whose amounts can be compared: those in the currency of most. */
-  function comparable(items) {
-    const currency = mostUsed(items);
-    return (d) => same(d.currency, currency);
-  }
-
   /** The mark to show in a label, such as "$ saved". Empty when it is not known. */
   function markOf(store, currency) {
-    return currency ? currency.mark : store.sign;
+    return currency ? currency.mark : store.marks[0];
   }
 
   /** Removes float noise from a sum or difference of amounts. */
@@ -253,12 +196,11 @@
   function write(amount, store, currency) {
     if (amount == null || !Number.isFinite(amount)) return '';
     if (!currency) return writeOwn(amount, store);
-    const { mark, before, gap, group, point, digits, lakh } = currency;
+    const { mark, before, gap, group, point, digits } = currency;
     // A coupon of 5.50 off a price without decimals still needs them.
     const exact = Number(amount.toFixed(digits)) === round(amount, currency);
     const [whole, cents] = amount.toFixed(exact ? digits : Math.max(2, digits)).split('.');
-    const groups = lakh ? /\B(?=(?:\d{2})*\d{3}$)/g : /\B(?=(?:\d{3})+$)/g;
-    const number = whole.replace(groups, group) + (cents ? point + cents : '');
+    const number = whole.replace(/\B(?=(?:\d{3})+$)/g, group) + (cents ? point + cents : '');
     return before ? mark + gap + number : number + gap + mark;
   }
 
@@ -269,8 +211,6 @@
     pattern,
     amountIn,
     same,
-    mostUsed,
-    comparable,
     markOf,
     round,
     write,

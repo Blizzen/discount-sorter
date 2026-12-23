@@ -130,14 +130,9 @@
 
   function sortItems(items, order) {
     const key = KEYS[order];
-    // Amounts in another currency than most items have cannot be compared, so they come after.
-    const fits = order === 'dropSaved' ? DS.money.comparable(items.map((i) => i.data)) : () => true;
     return [...items].sort((a, b) => {
       if (key) {
         if (a.data.readable !== b.data.readable) return a.data.readable ? -1 : 1;
-        const fa = fits(a.data);
-        if (fa !== fits(b.data)) return fa ? -1 : 1;
-        if (!fa) return a.index - b.index;
         const diff = key(a.data) - key(b.data);
         if (diff) return diff;
       }
@@ -219,10 +214,11 @@
     );
   }
 
-  /** The label names the currency of the items. */
+  /** The label names the currency of the first item with a price: Amazon shows only one. */
   function showCurrency(items) {
-    const currency = DS.money.mostUsed(items.map((i) => i.data));
-    const text = `${DS.money.markOf(state.store, currency) || 'Amount'} dropped since added`;
+    const first = items.find((i) => i.data.readable);
+    const mark = DS.money.markOf(state.store, first && first.data.currency);
+    const text = `${mark || 'Amount'} dropped since added`;
     const option = state.controls.dropOption;
     if (option.textContent !== text) option.textContent = text;
   }

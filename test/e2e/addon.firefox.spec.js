@@ -54,7 +54,11 @@ test('search: prices in another currency keep it', async () => {
   );
   await shows(page, '[data-asin="B0TESTVN01"] .ds-coupon', `Coupon ${M}VND\u00a050,000`);
   await page.click('[data-asin="B0TESTVN03"] .ds-badge');
-  await shows(page, '.ds-math', 'Typical price€41.25Price now€27.50You save€13.75 (33%)');
+  await shows(
+    page,
+    '.ds-math',
+    'Typical priceVND\u00a0200,000Price nowVND\u00a0150,000You saveVND\u00a050,000 (25%)',
+  );
   await shows(page, 'option[value="saved"]', 'VND saved');
 });
 

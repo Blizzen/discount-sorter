@@ -199,7 +199,7 @@ out(
 );
 
 // What a shopper abroad can see: the same store, with prices in another currency.
-const { vnd, eur } = m.ABROAD;
+const { vnd } = m.ABROAD;
 const abroad = (n, opts) =>
   m.searchCard({ asin: `B0TESTVN0${n}`, index: n, currency: vnd, ...opts });
 out(
@@ -219,10 +219,9 @@ out(
         coupon: m.coupons.applied('5%'),
       }),
       abroad(3, {
-        title: 'Lamp in euros',
-        currency: eur,
-        price: 27.5,
-        ref: { label: 'Typical:', amount: 41.25 },
+        title: 'Another lamp in dong',
+        price: 150000,
+        ref: { label: 'Typical:', amount: 200000 },
       }),
     ],
   }),

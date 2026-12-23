@@ -360,10 +360,11 @@
     );
   }
 
-  /** The labels name the currency of the results. */
-  function showCurrency(currency) {
+  /** The labels name the currency of the first result with a price: Amazon shows only one. */
+  function showCurrency(items) {
     const c = state.controls;
-    const mark = DS.money.markOf(state.store, currency);
+    const first = items.find((i) => i.data.readable);
+    const mark = DS.money.markOf(state.store, first && first.data.currency);
     const text = `${mark || 'Amount'} saved`;
     if (c.savedOption.textContent === text) return;
     c.savedOption.textContent = text;
@@ -475,10 +476,9 @@
         const d = DS.safely(() => processCard(card, settings), null);
         if (d) items.push({ el: card, data: d, index: Number(card.dataset.dsOrder) });
       }
-      const currency = DS.money.mostUsed(items.map((i) => i.data));
-      showCurrency(currency);
+      showCurrency(items);
       for (const item of items) {
-        const v = DS.order.verdict(item.data, settings, currency);
+        const v = DS.order.verdict(item.data, settings);
         const hide = v === 'sponsored' || (v === 'filtered' && !settings.dim);
         item.el.classList.toggle('ds-hidden', hide);
         item.el.classList.toggle('ds-dimmed', v === 'filtered' && settings.dim);
