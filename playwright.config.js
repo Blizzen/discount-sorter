@@ -12,5 +12,6 @@ module.exports = defineConfig({
   projects: [
     { name: 'chromium-extension', testMatch: /extension\..*\.spec\.js$/ },
     { name: 'firefox-userscript', testMatch: /userscript\..*\.spec\.js$/ },
+    { name: 'firefox-addon', testMatch: /addon\..*\.spec\.js$/ },
   ],
 });
