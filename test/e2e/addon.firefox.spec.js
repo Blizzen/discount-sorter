@@ -202,6 +202,24 @@ for (const [name, url, sorted, items] of [
   });
 }
 
+test('product page: an update of the add-on in an open tab leaves one working card', async () => {
+  const page = await open('https://www.amazon.com/dp/B0TEST0002', '.ds-card-summary');
+  const count = (selector) => page.run((s) => document.querySelectorAll(s).length, selector);
+  await page.run(() => (document.querySelector('.ds-card').dataset.old = 'true'));
+
+  await firefox.install();
+  await expect.poll(() => count('.ds-card:not([data-old])'), { timeout: 20000 }).toBe(1);
+  expect(await count('.ds-card')).toBe(1);
+  await page.click('.ds-card button', 'Explain this price');
+  await shows(page, '.ds-card-body', /1-year low: \$24\.99/);
+  // The old copy does not bring its card back when the price changes.
+  await page.run(() => {
+    document.querySelector('.priceToPay .a-offscreen').textContent = '$19.99';
+  });
+  await shows(page, '.ds-card-summary', new RegExp(`${M}56%`));
+  expect(await count('.ds-card')).toBe(1);
+});
+
 test('switching off also cleans results that the page has taken out', async () => {
   const page = await open(SEARCH, BADGE);
   await page.run(() => {

@@ -12,6 +12,11 @@
 - A result or item whose price changed while Amazon had it out of the page gets the right badge when it comes back.
 - Switching off also cleans results and items that Amazon has taken out of the page and puts back later.
 - After Firefox updates the add-on, open search and wishlist tabs keep working, with one set of controls and badges, and still go back to Amazon's order.
+- After Firefox updates the add-on, open product tabs have one "Explain this price" card, and it works.
+- "Add next 3 pages" waits up to 5 seconds when Amazon has the results out of the page as a new page arrives. If they do not come back, it says so.
+- "Add next 3 pages" says so when Amazon's link to the next page cannot be read. The first click did nothing, and the second said that this was the last page.
+- "Load the whole list" no longer says that the whole list is loaded when Amazon answers with an error page. It says that more items could not be loaded, and you can try again.
+- When you cancel and start loading again at once, there is still at least a second between two requests.
 - Your settings are no longer lost or changed back when you use several tabs or devices, or when the browser cannot read them for a moment. The settings you have now are kept.
 - The pop-up says so when a choice could not be saved.
 - A number box shows the new number after a reset or a change in another tab, also while the cursor is in it.

@@ -12,6 +12,9 @@
   const MAX_PAGES = 3;
   // Present on every search results page, even one with no results left.
   const RESULTS_SEL = '.s-main-slot, [data-component-type="s-search-results"]';
+  // How often to look for a list that Amazon has taken out of the page: for up to 5 seconds.
+  const LIST_CHECKS = 20;
+  const LIST_CHECK_MS = 250;
 
   // Parts of the address that Amazon adds to follow visits. They do not change the results.
   const TRACKING = /^(?:qid|ref_?|crid|sprefix|dib|dib_tag|p[df]_rd_.*)$/;
@@ -19,10 +22,9 @@
   const state = {
     controller: null, // set while a scan runs
     search: null, // the search that the values below belong to, as here() gives it
-    next: null, // { url, page } or null when there are no more pages
+    next: undefined, // { url, page }, null when there are no more pages, undefined if not known
     added: [],
     loaded: 0, // pages loaded for this search, toward MAX_PAGES
-    ui: null, // { box, line, cancel } while a run shows its progress
   };
 
   function capped() {
@@ -74,17 +76,16 @@
     const lost =
       state.added.length > 0 && !!DS.search.slot() && !document.querySelector('[data-ds-page]');
     if (state.search === here() && !lost) return false;
+    const c = DS.search.controls();
+    const onCancel = !!state.controller && c.scanArea.contains(document.activeElement);
     if (state.controller) state.controller.abort();
-    const onCancel = !!state.ui && document.activeElement === state.ui.cancel;
     Object.assign(state, {
       controller: null,
       search: null,
-      next: null,
+      next: undefined,
       added: [],
       loaded: 0,
-      ui: null,
     });
-    const c = DS.search.controls();
     c.scanArea.textContent = '';
     c.scan.disabled = false;
     c.scan.removeAttribute('aria-busy');
@@ -132,36 +133,44 @@
     );
   }
 
-  function area() {
-    return DS.search.controls().scanArea;
-  }
-
-  function show(...nodes) {
-    const a = area();
-    if (!a) return;
-    a.textContent = '';
-    a.append(...nodes);
-  }
-
-  // The progress line and Cancel button are built once per run and only their text changes,
-  // so keyboard focus stays on Cancel and screen readers hear each update.
-  function progress(page) {
-    const text = `Loading page ${page} (${state.loaded + 1} of ${MAX_PAGES})…`;
-    const ui = state.ui;
-    if (ui && ui.box.isConnected) {
-      ui.line.textContent = text;
-      return ui.cancel;
+  /** Puts the results of a loaded page into the list. Returns how many are new. */
+  function addCards(slot, found, page) {
+    const seen = seenAsins();
+    const before = pagerRow(slot);
+    let count = 0;
+    for (const card of found) {
+      const asin = card.getAttribute('data-asin');
+      if (!asin || seen.get(asin)) continue;
+      const sponsored = DS.card.isSponsored(card);
+      if (sponsored && seen.has(asin)) continue;
+      seen.set(asin, !sponsored);
+      const node = document.importNode(card, true);
+      prepareCard(node, page);
+      slot.insertBefore(node, before);
+      count += 1;
     }
-    const line = el('p', { role: 'status' }, text);
-    const cancel = el(
-      'button',
-      { type: 'button', className: 'ds-button', on: { click: () => cancelScan() } },
-      'Cancel',
-    );
-    const box = el('div', { className: 'ds-progress' }, line, cancel);
-    state.ui = { box, line, cancel };
-    show(box);
-    return cancel;
+    return count;
+  }
+
+  /** Adds a loaded page. Returns a reason to stop, or null. */
+  async function addPage(doc, signal) {
+    // Amazon can have the list out of the page for a moment.
+    for (let i = 0; !DS.search.slot() && i < LIST_CHECKS; i++) {
+      await DS.sleep(LIST_CHECK_MS, signal);
+    }
+    const slot = DS.search.slot();
+    if (!slot) return 'gone';
+    // The list that came back can be one without the results added before, or of another search.
+    if (check()) return 'moved';
+    const { url, page } = state.next;
+    const found = [...doc.querySelectorAll(DS.card.CARD_SEL)];
+    const count = addCards(slot, found, page);
+    state.next = nextAfter(doc, url, page, found.length > 0);
+    state.loaded += 1;
+    if (count) state.added.push({ page, count });
+    DS.search.apply();
+    if (!found.length) state.next = null;
+    return state.next ? null : 'done';
   }
 
   function addedText() {
@@ -175,52 +184,33 @@
     return `Added ${range}: ${count} more results, tagged with their page number.`;
   }
 
-  function finish(reason) {
+  const LEADS = {
+    captcha: 'Amazon asked for a captcha check, so the scan stopped. ',
+    signin: 'Amazon asked you to sign in, so the scan stopped. ',
+    cancelled: 'Stopped. ',
+    error: 'A page could not be loaded, so the scan stopped. ',
+    unreadable: 'Amazon sent an error page instead of results, so the scan stopped. ',
+    gone: 'The results were no longer on the page, so the scan stopped. ',
+  };
+
+  function finish(reason, line) {
     state.controller = null;
-    const c = DS.search.controls();
-    let lead = '';
-    if (reason === 'captcha') lead = 'Amazon asked for a captcha check, so the scan stopped. ';
-    else if (reason === 'signin') lead = 'Amazon asked you to sign in, so the scan stopped. ';
-    else if (reason === 'cancelled') lead = 'Stopped. ';
-    else if (reason === 'error') lead = 'A page could not be loaded, so the scan stopped. ';
-    else if (reason === 'unreadable') {
-      lead = 'Amazon sent an error page instead of results, so the scan stopped. ';
-    }
-    const parts = [lead + addedText()];
-    const nodes = [];
+    const { scan } = DS.search.controls();
+    let text = (LEADS[reason] || '') + addedText();
+    let link = null;
     if (state.next) {
-      parts.push(capped() ? ` The scan adds up to ${MAX_PAGES} pages per search. ` : ' ');
-      nodes.push(
-        el(
-          'a',
-          { href: state.next.url, className: 'ds-continue' },
-          `Continue on page ${state.next.page}`,
-        ),
+      text += capped() ? ` The scan adds up to ${MAX_PAGES} pages per search. ` : ' ';
+      link = el(
+        'a',
+        { href: state.next.url, className: 'ds-continue' },
+        `Continue on page ${state.next.page}`,
       );
-    } else if (reason === 'done' || reason === 'end') {
-      parts.push(' That was the last page.');
+    } else if (reason === 'done') {
+      text += ' That was the last page.';
     }
-    const ui = state.ui;
-    state.ui = null;
-    const onCancel = !!ui && document.activeElement === ui.cancel;
-    if (ui && ui.box.isConnected) {
-      // The same status line now says how the scan ended.
-      ui.cancel.remove();
-      ui.line.className = 'ds-scan-note';
-      ui.line.textContent = parts.join('');
-      ui.line.append(...nodes);
-    } else {
-      show(el('p', { role: 'status', className: 'ds-scan-note' }, parts.join(''), ...nodes));
-    }
-    if (c.scan) {
-      c.scan.disabled = !state.next || capped();
-      c.scan.removeAttribute('aria-busy');
-      if (onCancel) {
-        // A disabled button cannot take focus, so the continue link takes it instead.
-        const target = c.scan.disabled ? nodes[0] : c.scan;
-        if (target) target.focus({ preventScroll: true });
-      }
-    }
+    scan.disabled = state.next === null || capped();
+    scan.removeAttribute('aria-busy');
+    line.end(text, scan, link);
     DS.search.apply();
   }
 
@@ -231,89 +221,38 @@
   async function start() {
     check();
     if (state.controller || !DS.search.slot()) return;
-    if (state.search === null) {
-      state.search = here();
+    const run = new AbortController();
+    const c = DS.search.controls();
+    const line = DS.loader.progress(c.scanArea, () => run.abort());
+    if (state.search === null) state.search = here();
+    if (state.next === undefined) {
+      // Stays undefined, so that the next click tries again, when the link cannot be read.
       const page = pageOf(location.href, 1);
-      state.next = nextAfter(document, location.href, page, true);
+      state.next = DS.safely(() => nextAfter(document, location.href, page, true));
     }
     if (!state.next || capped()) {
-      finish('end');
+      finish(state.next === undefined ? 'error' : 'done', line);
       return;
     }
-    const run = new AbortController();
     state.controller = run;
-    const signal = run.signal;
-    const c = DS.search.controls();
     c.scan.disabled = true;
     c.scan.setAttribute('aria-busy', 'true');
-    state.ui = null;
-
-    let requests = 0;
-    let reason = 'done';
-    try {
-      while (!capped() && state.next) {
-        if (requests > 0) await DS.sleep(1000 + Math.random() * 2000, signal);
-        if (check()) return;
-        const { url, page } = state.next;
-        const cancel = progress(page);
-        if (requests === 0) cancel.focus();
-        requests += 1;
-        const res = await DS.env.fetchSameOrigin(url, { signal }).catch(() => null);
-        signal.throwIfAborted();
-        if (!res) {
-          reason = 'error';
-          break;
-        }
-        // Amazon can show another search in place by now; these results do not belong to it.
-        if (check()) return;
-        const doc = DS.env.parseHtml(res.text);
-        const blocked = DS.history.blockedReason(doc, res.url);
-        if (blocked) {
-          reason = blocked;
-          break;
-        }
-        if (!res.ok) {
-          reason = 'error';
-          break;
-        }
-        const found = [...doc.querySelectorAll(DS.card.CARD_SEL)];
-        if (!found.length && !doc.querySelector(RESULTS_SEL)) {
-          // An error page such as "We're sorry. An error occurred", not the end of the results.
-          reason = 'unreadable';
-          break;
-        }
-        const seen = seenAsins();
-        const target = DS.search.slot();
-        const before = target ? pagerRow(target) : null;
-        let count = 0;
-        for (const card of found) {
-          const asin = card.getAttribute('data-asin');
-          if (!asin || seen.get(asin)) continue;
-          const sponsored = DS.card.isSponsored(card);
-          if (sponsored && seen.has(asin)) continue;
-          seen.set(asin, !sponsored);
-          const node = document.importNode(card, true);
-          prepareCard(node, page);
-          target.insertBefore(node, before);
-          count += 1;
-        }
-        state.next = nextAfter(doc, url, page, found.length > 0);
-        state.loaded += 1;
-        if (count) state.added.push({ page, count });
-        DS.search.apply();
-        if (!found.length) {
-          reason = 'end';
-          state.next = null;
-          break;
-        }
-      }
-      if (!state.next && reason === 'done') reason = 'end';
-    } catch (err) {
-      reason = err && err.name === 'AbortError' ? 'cancelled' : 'error';
-      if (reason === 'error') DS.report(err);
-    }
+    const sayPage = () =>
+      line.say(`Loading page ${state.next.page} (${state.loaded + 1} of ${MAX_PAGES})…`);
+    sayPage();
+    const reason = await DS.loader.pages({
+      max: MAX_PAGES - state.loaded,
+      signal: run.signal,
+      still: () => !check(),
+      next: () => {
+        sayPage();
+        return state.next.url;
+      },
+      needs: `${DS.card.CARD_SEL}, ${RESULTS_SEL}`,
+      add: (doc) => addPage(doc, run.signal),
+    });
     // After check() has started afresh, this run has nothing left to say.
-    if (state.controller === run) finish(reason);
+    if (state.controller === run) finish(reason, line);
   }
 
   DS.scan = { start, cancel: cancelScan, check, here, nextAfter, prepareCard, addTag, state };

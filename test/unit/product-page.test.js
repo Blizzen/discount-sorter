@@ -114,3 +114,17 @@ test("Amazon's history button drawn again: focus stays on ours, and ours uses th
   ours().click();
   assert.equal(used, 1);
 });
+
+test('after an update of the add-on, one card is left, and it works', async () => {
+  const { outerHTML } = globalThis.document.documentElement;
+  assert.match(outerHTML, /ds-card/);
+  // The page stays as it is, but what the old copy listened to is dead.
+  setupDom(outerHTML, 'https://www.amazon.com/dp/B0TEST0002');
+  const fresh = loadLib();
+  fresh.product.start(fresh.stores.STORES['www.amazon.com']);
+  await wait(300);
+  assert.equal(globalThis.document.querySelectorAll('.ds-card').length, 1);
+  toggle().click();
+  assert.equal(body().hidden, false);
+  assert.match(body().textContent, /Price now/);
+});

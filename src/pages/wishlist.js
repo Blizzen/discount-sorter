@@ -10,8 +10,7 @@
   const state = {
     store: null,
     controls: {},
-    loading: false,
-    controller: null,
+    controller: null, // set while the rest of the list loads
   };
 
   function isWishlistPage(loc) {
@@ -205,107 +204,79 @@
   }
 
   // Load the whole list, one request at a time, the way Amazon loads more when you scroll.
+  const MORE_SEL = 'input.showMoreUrl, input[name="showMoreUrl"]';
+  const END_SEL = '#endOfListMarker';
+
+  /** The address of the next items, or null at the end of the list. */
   function moreUrl() {
-    const inputs = document.querySelectorAll('input.showMoreUrl, input[name="showMoreUrl"]');
-    const last = inputs[inputs.length - 1];
+    if (document.querySelector(END_SEL)) return null;
+    const last = [...document.querySelectorAll(MORE_SEL)].pop();
     return last && last.value ? last.value : null;
   }
 
-  function show(...nodes) {
-    state.controls.area.textContent = '';
-    state.controls.area.append(...nodes);
+  /** Adds the items of a loaded page. Returns how many are new. */
+  function addItems(ul, doc) {
+    const have = new Set(list.itemsOf(ul).map((li) => li.getAttribute('data-itemid')));
+    let count = 0;
+    for (const li of doc.querySelectorAll(DS.card.WISHLIST_ITEM_SEL)) {
+      if (have.has(li.getAttribute('data-itemid'))) continue;
+      ul.append(DS.makeInert(document.importNode(li, true)));
+      count += 1;
+    }
+    const next = doc.querySelector(MORE_SEL);
+    for (const old of document.querySelectorAll(MORE_SEL)) {
+      if (next) old.value = next.value;
+      else old.remove();
+    }
+    if (doc.querySelector(END_SEL) && !document.querySelector(END_SEL)) {
+      ul.after(el('div', { id: END_SEL.slice(1) }));
+    }
+    return count;
   }
 
   async function loadAll() {
-    if (state.loading) return;
     const ul = list.find();
-    if (!ul) return;
-    state.loading = true;
-    state.controller = new AbortController();
-    const signal = state.controller.signal;
+    if (state.controller || !ul) return;
+    const run = new AbortController();
+    state.controller = run;
     const c = state.controls;
     c.load.disabled = true;
-    const cancel = el(
-      'button',
-      { type: 'button', className: 'ds-button', on: { click: () => state.controller.abort() } },
-      'Cancel',
-    );
-    const line = el('p', { role: 'status' }, 'Loading more items…');
-    show(el('div', { className: 'ds-progress' }, line, cancel));
-    cancel.focus();
-    let reason = 'done';
+    const line = DS.loader.progress(c.area, () => run.abort());
+    line.say('Loading more items…');
     let added = 0;
-    try {
-      for (let i = 0; i < MAX_REQUESTS; i++) {
-        const url = moreUrl();
-        if (document.querySelector('#endOfListMarker') || !url) break;
-        if (i > 0) await DS.sleep(1000 + Math.random() * 2000, signal);
-        const res = await DS.env.fetchSameOrigin(url, { signal }).catch(() => null);
-        signal.throwIfAborted();
-        if (!res) {
-          reason = 'error';
-          break;
-        }
-        if (list.find() && list.find() !== ul) {
-          reason = 'cancelled';
-          break;
-        }
-        const doc = DS.env.parseHtml(res.text);
-        const blocked = DS.history.blockedReason(doc, res.url);
-        if (blocked) {
-          reason = blocked;
-          break;
-        }
-        if (!res.ok) {
-          reason = 'error';
-          break;
-        }
-        const have = new Set(list.itemsOf(ul).map((li) => li.getAttribute('data-itemid')));
-        let count = 0;
-        for (const li of doc.querySelectorAll(DS.card.WISHLIST_ITEM_SEL)) {
-          if (have.has(li.getAttribute('data-itemid'))) continue;
-          const node = DS.makeInert(document.importNode(li, true));
-          ul.append(node);
-          count += 1;
-        }
+    let reason = await DS.loader.pages({
+      max: MAX_REQUESTS,
+      signal: run.signal,
+      still: () => (list.find() || ul) === ul,
+      next: moreUrl,
+      // A page with none of these is an error page, not the end of the list.
+      needs: [DS.card.WISHLIST_ITEM_SEL, MORE_SEL, END_SEL].join(','),
+      add: (doc) => {
+        const count = addItems(ul, doc);
         added += count;
-        line.textContent = `Loading more items… ${added} added so far.`;
-        const next = doc.querySelector('input.showMoreUrl, input[name="showMoreUrl"]');
-        for (const old of document.querySelectorAll(
-          'input.showMoreUrl, input[name="showMoreUrl"]',
-        )) {
-          if (next) old.value = next.value;
-          else old.remove();
-        }
-        if (doc.querySelector('#endOfListMarker') && !document.querySelector('#endOfListMarker')) {
-          ul.after(el('div', { id: 'endOfListMarker' }));
-        }
+        line.say(`Loading more items… ${added} added so far.`);
         apply();
-        if (!count) break;
-      }
-      // The request limit was reached, or a page added nothing, while Amazon still offers more.
-      if (reason === 'done' && moreUrl() && !document.querySelector('#endOfListMarker')) {
-        reason = 'more';
-      }
-    } catch (err) {
-      reason = err && err.name === 'AbortError' ? 'cancelled' : 'error';
-      if (reason === 'error') DS.report(err);
-    }
-    state.loading = false;
+        return count && moreUrl() ? null : 'done';
+      },
+    });
+    // The request limit was reached, or a page added nothing, while Amazon still offers more.
+    if (reason === 'done' && moreUrl()) reason = 'more';
     state.controller = null;
     const total = list.itemsOf(list.find() || ul).length;
+    const stopped = `Stopped. ${total} items loaded.`;
+    const failed = `More items could not be loaded. ${total} items loaded.`;
     const messages = {
       done: `Loaded the whole list: ${total} items.`,
       more: `${total} items loaded. More remain: select Load the whole list again to load more.`,
-      cancelled: `Stopped. ${total} items loaded.`,
+      cancelled: stopped,
+      moved: stopped,
       captcha: `Amazon asked for a captcha check, so loading stopped. ${total} items loaded.`,
       signin: `Amazon asked you to sign in, so loading stopped. ${total} items loaded.`,
-      error: `More items could not be loaded. ${total} items loaded.`,
+      error: failed,
+      unreadable: failed,
     };
-    const onCancel = document.activeElement === cancel;
-    show(el('p', { role: 'status', className: 'ds-scan-note' }, messages[reason]));
     c.load.disabled = reason === 'done';
-    if (onCancel && !c.load.disabled) c.load.focus({ preventScroll: true });
+    line.end(messages[reason], c.load);
     apply();
   }
 
