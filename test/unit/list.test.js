@@ -157,6 +157,22 @@ for (const [name, page] of Object.entries(pages)) {
     assert.equal(shown(), '1 4 2 3');
   });
 
+  test(`${name}: an item without a price causes no more work after many quick passes`, async () => {
+    await open();
+    list().prepend(fragment(page.item(4, null)));
+    let passes = 0;
+    const { shown: original } = DS.order;
+    DS.order.shown = (...args) => {
+      passes += 1;
+      return original(...args);
+    };
+    for (let i = 0; i < 15; i++) DS[name].apply();
+    assert.equal(passes, 15);
+    assert.equal(item(4).querySelector('.ds-badges'), null);
+    await wait(3000);
+    assert.equal(passes, 15);
+  });
+
   test(`${name}: prices that change right before the list is sorted are not missed`, async () => {
     await open();
     await DS.settings.save({ [page.setting]: page.sorted });

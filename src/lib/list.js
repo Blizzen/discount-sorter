@@ -83,7 +83,8 @@
 
     function process(item, s) {
       const entry = entryFor(item);
-      if (entry.compact !== s.compact || (!hasRow(item) && mayPutBack(entry))) {
+      const { readable } = entry.d; // without a price there is no badge to put back
+      if (entry.compact !== s.compact || (!hasRow(item) && (!readable || mayPutBack(entry)))) {
         page.placeRow(item, page.buildRow(entry.d, s));
         entry.compact = s.compact;
         entry.placedAt = Date.now();
