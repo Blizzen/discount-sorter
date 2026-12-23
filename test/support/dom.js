@@ -30,6 +30,13 @@ afterEach(() => {
     throw new Error('Errors in our code:\n' + left.map((e) => inspect(e)).join('\n'));
 });
 
+// Work that was still planned when the last test ended.
+process.on('exit', () => {
+  if (!errors.length) return;
+  console.error('Errors in our code after the last test:', ...errors);
+  process.exitCode = 1;
+});
+
 function setupDom(
   html = '<!doctype html><html><body></body></html>',
   url = 'https://www.amazon.com/s?k=test',

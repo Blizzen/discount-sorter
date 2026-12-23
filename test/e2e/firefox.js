@@ -93,6 +93,7 @@ async function connect(url, onEvent) {
  * Starts Firefox with the add-on in a new profile. resolve(url) works as in routeFixtures, and
  * may return a promise to keep a request waiting. Call close() when done: it fails when there was
  * an error in our code. A test that causes one on purpose takes it out with takeErrors().
+ * Firefox does not tell about errors in the toolbar pop-up; the Chromium tests notice those.
  */
 async function launchAddon(resolve) {
   if (!canRun()) throw new Error(missing);

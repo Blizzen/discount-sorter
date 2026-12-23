@@ -64,7 +64,10 @@ async function routeFixtures(context, resolve = defaultResolve, log = []) {
 function watchErrors(context, browser = context) {
   const errors = [];
   context.on('console', (message) => {
-    if (message.text().startsWith('Discount Sorter:')) errors.push(message.text());
+    // Chrome itself catches errors in listeners for storage changes, and writes the second one.
+    if (/^(Discount Sorter|Error in event handler):/.test(message.text())) {
+      errors.push(message.text());
+    }
   });
   context.on('weberror', (webError) => {
     const { message, stack } = webError.error();
