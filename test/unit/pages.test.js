@@ -120,3 +120,17 @@ test('scan finds the next page from the Next link or by number', () => {
   const byNumber = DS.scan.nextAfter(auto, 'https://www.amazon.com/s?k=x', 1, true);
   assert.equal(byNumber.url, 'https://www.amazon.com/s?k=x&page=2');
 });
+
+test('a search for the word "captcha" is not taken for a captcha page', () => {
+  const page = doc(m.searchPage({ cards: [] }));
+  for (const url of [
+    'https://www.amazon.com/s?k=captcha+book&page=2',
+    'https://www.amazon.com/s?k=a&ref=/ap/signin',
+  ]) {
+    assert.equal(DS.history.blockedReason(page, url), null, url);
+  }
+  assert.equal(
+    DS.history.blockedReason(doc('<p>x</p>'), 'https://www.amazon.com/errors/validateCaptcha?a=1'),
+    'captcha',
+  );
+});
