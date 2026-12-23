@@ -1,7 +1,7 @@
 'use strict';
 
-// What search results and wishlists have in common: items that the page takes out, and
-// switching off while some are out.
+// What search results and wishlists have in common: items that the page takes out, switching off
+// while some are out, and what an older copy of the add-on has left in the page.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -75,6 +75,13 @@ for (const [name, page] of Object.entries(pages)) {
     await DS.settings.save(settings);
     DS[name].apply();
   }
+  /** The add-on is updated: the page stays as it is, but what the old copy listened to is dead. */
+  async function update(settings, change = () => {}) {
+    setupDom(globalThis.document.documentElement.outerHTML, page.url);
+    change();
+    await begin(settings);
+  }
+
   test(`${name}: the count follows when items are only taken out`, async () => {
     await open();
     assert.equal(status(), page.count(3));
@@ -110,6 +117,46 @@ for (const [name, page] of Object.entries(pages)) {
     assert.equal(all(LEFT).length, 0);
   });
 
+  test(`${name}: after an update of the add-on, its new copy takes over`, async () => {
+    await open({ [page.setting]: page.sorted, ...page.onlyDiscounted });
+    item(3).querySelector('.ds-badge').click();
+    assert.equal(all('.ds-pop').length, 1);
+    const badges = all('.ds-badges').length;
+
+    await update({ [page.setting]: page.sorted });
+    assert.equal(all('.ds-strip').length, 1);
+    assert.equal(all('.ds-pop').length, 0);
+    assert.equal(all('.ds-hidden').filter((n) => n.matches(page.itemSel)).length, 0);
+    assert.equal(all('.ds-badges').length, badges);
+    for (const button of all('.ds-badge')) {
+      button.click();
+      assert.equal(all('.ds-pop').length, 1);
+      assert.equal(button.getAttribute('aria-expanded'), 'true');
+    }
+    assert.equal(shown(), '3 2 1');
+    const order = all('.ds-strip select')[0];
+    order.value = page.own;
+    order.dispatchEvent(new globalThis.Event('change'));
+    assert.equal(shown(), '1 2 3');
+  });
+
+  test(`${name}: after an update, a list that was sorted is given back when switched off`, async () => {
+    await open({ [page.setting]: page.sorted });
+    await update({ enabled: false });
+    assert.equal(shown(), '1 2 3');
+    assert.equal(all(LEFT).length, 0);
+  });
+
+  test(`${name}: after an update, an unsorted list keeps an item that the page put in meanwhile`, async () => {
+    await open();
+    await update({}, () => item(2).before(fragment(page.item(4, 45))));
+    assert.equal(shown(), '1 4 2 3');
+    await set({ [page.setting]: page.sorted });
+    assert.equal(shown(), '3 2 4 1');
+    await set({ [page.setting]: page.own });
+    assert.equal(shown(), '1 4 2 3');
+  });
+
   test(`${name}: a badge that the page draws again from its own copy still works`, async () => {
     await open();
     const node = item(3);
@@ -120,3 +167,24 @@ for (const [name, page] of Object.entries(pages)) {
     assert.equal(all('.ds-pop').length, 1);
   });
 }
+
+test('search: after an update, added results keep one page tag each', async () => {
+  const page = pages.search;
+  setupDom(page.html([page.item(1, 60), page.item(2, 40)]), page.url);
+  const start = async () => {
+    const DS = loadLib();
+    await DS.settings.save({});
+    DS.search.start(DS.stores.STORES['www.amazon.com']);
+    return DS;
+  };
+  const tags = () => globalThis.document.querySelectorAll('.ds-page-tag').length;
+  const card = globalThis.document.querySelector(page.itemSel);
+  loadLib().scan.prepareCard(card, 2);
+  await start();
+  setupDom(globalThis.document.documentElement.outerHTML, page.url);
+  const DS = await start();
+  assert.equal(tags(), 1);
+  await DS.settings.save({ enabled: false });
+  DS.search.apply();
+  assert.equal(tags(), 0);
+});

@@ -103,6 +103,42 @@ test('toolbar pop-up: a setting reaches an open Amazon tab', async () => {
   await shows(page, BADGE, `${M}33%`);
 });
 
+for (const [name, url, sorted, items] of [
+  ['search', SEARCH, 'pct', '.s-main-slot > [data-asin]'],
+  ['wishlist', 'https://www.amazon.com/hz/wishlist/ls/MADEUPLIST', 'dropPct', '#g-items > li'],
+]) {
+  test(`${name}: an update of the add-on in an open tab leaves one working copy`, async () => {
+    const page = await open(url, '.ds-strip .ds-status');
+    const count = (selector) => page.run((s) => document.querySelectorAll(s).length, selector);
+    const shown = () =>
+      page.run((s) => [...document.querySelectorAll(s)].map((n) => n.textContent), items);
+    const sort = (order) =>
+      page.run((value) => {
+        const select = document.querySelector('.ds-strip select');
+        select.value = value;
+        select.dispatchEvent(new Event('change'));
+      }, order);
+    const own = await shown();
+    const badges = await count('.ds-badges');
+    await sort(sorted);
+    expect(await shown()).not.toEqual(own);
+    await page.click('.ds-badge');
+    expect(await count('.ds-pop')).toBe(1);
+    // Only the new copy takes this mark away with the old strip.
+    await page.run(() => (document.querySelector('.ds-strip').dataset.old = 'true'));
+
+    await firefox.install();
+    await expect.poll(() => count('.ds-strip:not([data-old])'), { timeout: 20000 }).toBe(1);
+    expect(await count('.ds-strip')).toBe(1);
+    expect(await count('.ds-pop')).toBe(0);
+    expect(await count('.ds-badges')).toBe(badges);
+    await page.click('.ds-badge');
+    expect(await count('.ds-pop')).toBe(1);
+    await sort(name === 'search' ? 'amazon' : 'list');
+    expect(await shown()).toEqual(own);
+  });
+}
+
 test('switching off also cleans results that the page has taken out', async () => {
   const page = await open(SEARCH, BADGE);
   await page.run(() => {

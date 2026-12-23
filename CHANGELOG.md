@@ -6,6 +6,7 @@
 - Wishlists: a badge that Amazon removes comes back, and one that something else on the page keeps removing is left out.
 - The count in the status line follows when you delete a wishlist item or when Amazon takes results out.
 - Switching off also cleans results and items that Amazon has taken out of the page and puts back later.
+- After Firefox updates the add-on, open search and wishlist tabs keep working, with one set of controls and badges, and still go back to Amazon's order.
 - A badge still opens its pop-up after Amazon draws a result again from a copy of itself.
 
 ## 1.0.1 (2026-12-23)

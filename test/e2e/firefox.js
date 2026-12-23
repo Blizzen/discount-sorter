@@ -137,6 +137,10 @@ async function launchAddon(resolve) {
     });
   }
 
+  /** Installs the add-on, or updates it: Firefox then starts the new copy in the open tabs. */
+  const install = () =>
+    send('webExtension.install', { extensionData: { type: 'path', path: addon } });
+
   /** Opens an address in a new tab. */
   async function open(url) {
     const { context } = await send('browsingContext.create', { type: 'tab' });
@@ -180,12 +184,12 @@ async function launchAddon(resolve) {
     await send('session.new', { capabilities: {} });
     await send('session.subscribe', { events: ['network.beforeRequestSent'] });
     await send('network.addIntercept', { phases: ['beforeRequestSent'] });
-    await send('webExtension.install', { extensionData: { type: 'path', path: addon } });
+    await install();
   } catch (err) {
     await close();
     throw err;
   }
-  return { open, close, log };
+  return { open, close, log, install };
 }
 
 module.exports = { launchAddon, skipReason, popupUrl };

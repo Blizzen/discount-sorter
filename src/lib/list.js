@@ -96,10 +96,15 @@
     const numberOf = (item) => Number(item.dataset.dsOrder);
 
     function number(ul, all) {
-      // Numbered items in another list element are a copy of the list that was there.
-      const known = list === ul || all.some((item) => item.dataset.dsOrder);
+      const marked = all.filter((item) => item.dataset.dsOrder);
+      // Numbered items in another list element are a copy of the list that was there. Before the
+      // first apply(), they are from an older copy of this script: see removeLeftovers().
+      const known = list === ul || marked.length > 0;
+      const sorted = order
+        ? order !== page.ownOrder
+        : marked.some((item, i) => i > 0 && numberOf(item) < numberOf(marked[i - 1]));
       const now = page.scope ? page.scope() : '';
-      DS.order.number(all, known && order !== page.ownOrder, now === scope ? shown : []);
+      DS.order.number(all, known && sorted, now === scope ? shown : []);
       scope = now;
       list = ul;
     }
@@ -162,13 +167,13 @@
     // Undoing
 
     /** Takes the parts and marks of this extension out of a node and everything inside it. */
-    function clean(node) {
+    function clean(node, sel) {
       for (const n of node.querySelectorAll('.ds-ui')) n.remove();
-      const marked = [...node.querySelectorAll(MARKED_SEL)];
-      if (node !== document && node.matches(MARKED_SEL)) marked.push(node);
+      const marked = [...node.querySelectorAll(sel)];
+      if (node !== document && node.matches(sel)) marked.push(node);
       for (const n of marked) {
         n.classList.remove('ds-hidden', 'ds-dimmed');
-        delete n.dataset.dsOrder;
+        if (sel === MARKED_SEL) delete n.dataset.dsOrder;
       }
     }
 
@@ -180,7 +185,7 @@
       // The page can have taken the list out for a moment, or single items for longer.
       const ul = find() || list;
       const all = ul ? itemsOf(ul) : [];
-      if (list) {
+      if (list || all.some((item) => item.dataset.dsOrder)) {
         number(ul, all);
         reorder(
           ul,
@@ -188,11 +193,11 @@
           page.ownOrder,
         );
       }
-      clean(document);
-      if (ul) clean(ul);
+      clean(document, MARKED_SEL);
+      if (ul) clean(ul, MARKED_SEL);
       for (const ref of refs) {
         const child = ref.deref();
-        if (child && !child.isConnected) clean(child);
+        if (child && !child.isConnected) clean(child, MARKED_SEL);
       }
       list = null;
       order = null;
@@ -304,8 +309,18 @@
       }
     }
 
+    /**
+     * When the browser updates the add-on, the new copy of this script starts in pages that still
+     * hold what the old copy added, and nothing in there works any more. Only the order numbers are
+     * still of use: the list may be sorted.
+     */
+    function removeLeftovers() {
+      clean(document, '.ds-hidden, .ds-dimmed');
+    }
+
     function start() {
       if (observer) return;
+      removeLeftovers();
       observer = new MutationObserver(onMutations);
       DS.settings.onChange(apply);
       apply();
