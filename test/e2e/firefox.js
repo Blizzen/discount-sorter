@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
-const { answerFor } = require('./helpers.js');
+const { answerFor, failOn } = require('./helpers.js');
 
 const addon = path.resolve(__dirname, '..', '..', 'dist', 'firefox');
 const addonId = require('../../src/manifest.firefox.json').browser_specific_settings.gecko.id;
@@ -91,7 +91,9 @@ async function connect(url, onEvent) {
 
 /**
  * Starts Firefox with the add-on in a new profile. resolve(url) works as in routeFixtures, and
- * may return a promise to keep a request waiting. Call close() when done.
+ * may return a promise to keep a request waiting. Call close() when done: it fails when there was
+ * an error in our code. A test that causes one on purpose takes it out with takeErrors().
+ * Firefox does not tell about errors in the toolbar pop-up; the Chromium tests notice those.
  */
 async function launchAddon(resolve) {
   if (!canRun()) throw new Error(missing);
@@ -112,7 +114,7 @@ async function launchAddon(resolve) {
     fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10 });
   };
   process.once('exit', kill);
-  const close = async () => {
+  const stop = async () => {
     child.kill('SIGKILL');
     await stopped;
     kill();
@@ -120,6 +122,7 @@ async function launchAddon(resolve) {
   };
 
   const log = [];
+  const errors = [];
   let send;
 
   async function answer({ request: { request, url } }) {
@@ -140,6 +143,17 @@ async function launchAddon(resolve) {
   /** Installs the add-on, or updates it: Firefox then starts the new copy in the open tabs. */
   const install = () =>
     send('webExtension.install', { extensionData: { type: 'path', path: addon } });
+
+  /** Notes the errors in our code: warnings from DS.report, and errors that nothing caught. */
+  function noteError({ type, level, text, stackTrace }) {
+    if (type === 'console') {
+      if (text.startsWith('Discount Sorter:')) errors.push(text);
+    } else if (level === 'error') {
+      const frames = stackTrace ? stackTrace.callFrames : [];
+      const at = frames.map((f) => `\n    at ${f.functionName} (${f.url}:${f.lineNumber + 1})`);
+      errors.push(text + at.join(''));
+    }
+  }
 
   /** Opens an address in a new tab. */
   async function open(url) {
@@ -175,6 +189,7 @@ async function launchAddon(resolve) {
 
   try {
     send = await connect((await listening(child)) + '/session', ({ method, params }) => {
+      if (method === 'log.entryAdded') noteError(params);
       if (method !== 'network.beforeRequestSent' || !params.isBlocked) return;
       answer(params).catch((err) => {
         // A page that goes away takes its requests with it, so an answer can come too late.
@@ -182,14 +197,18 @@ async function launchAddon(resolve) {
       });
     });
     await send('session.new', { capabilities: {} });
-    await send('session.subscribe', { events: ['network.beforeRequestSent'] });
+    await send('session.subscribe', { events: ['network.beforeRequestSent', 'log.entryAdded'] });
     await send('network.addIntercept', { phases: ['beforeRequestSent'] });
     await install();
   } catch (err) {
-    await close();
+    await stop();
     throw err;
   }
-  return { open, close, log, install };
+  const close = async () => {
+    await stop();
+    failOn(errors);
+  };
+  return { open, close, log, install, takeErrors: () => errors.splice(0) };
 }
 
 module.exports = { launchAddon, skipReason, popupUrl };

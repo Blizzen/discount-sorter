@@ -76,7 +76,8 @@
       if (n.nodeType !== 1 || isHidden(n)) return;
       const block = BLOCK_TAGS.has(n.tagName);
       if (block) out += ' ';
-      for (const child of n.childNodes) walk(child);
+      // Not childNodes: looping over that takes much longer in Chrome.
+      for (let child = n.firstChild; child; child = child.nextSibling) walk(child);
       if (block) out += ' ';
     };
     walk(node);
@@ -89,12 +90,26 @@
       .trim();
   }
 
-  /** Runs fn and returns its result, or fallback if it throws. Single cards fail quietly. */
+  const reported = new Set();
+
+  /**
+   * Writes an error that should not happen to the browser console, where a user can find it for a
+   * report. Each message once per page, and never anything from the page itself.
+   */
+  function report(err) {
+    // Firefox repeats the address in this message.
+    if (/ is not a valid URL/.test(err)) err = new TypeError('An address on the page is not valid');
+    if (reported.has(String(err))) return;
+    reported.add(String(err));
+    console.warn('Discount Sorter:', err);
+  }
+
+  /** Runs fn and returns its result, or fallback if it throws. One bad card stops nothing else. */
   function safely(fn, fallback) {
     try {
       return fn();
     } catch (err) {
-      if (DS.debug) console.warn('Discount Sorter:', err);
+      report(err);
       return fallback;
     }
   }
@@ -203,6 +218,7 @@
     visibleText,
     normalize,
     isHidden,
+    report,
     safely,
     debounce,
     sleep,

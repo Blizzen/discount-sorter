@@ -57,6 +57,39 @@ async function routeFixtures(context, resolve = defaultResolve, log = []) {
   return log;
 }
 
+/**
+ * Collects the errors in our code on the pages of a context. browser.close() then fails with
+ * them. A test that causes one on purpose takes it out with takeErrors().
+ */
+function watchErrors(context, browser = context) {
+  const errors = [];
+  context.on('console', (message) => {
+    // Chrome itself catches errors in listeners for storage changes, and writes the second one.
+    if (/^(Discount Sorter|Error in event handler):/.test(message.text())) {
+      errors.push(message.text());
+    }
+  });
+  context.on('weberror', (webError) => {
+    const { message, stack } = webError.error();
+    // Only Chromium has the message in the stack too.
+    errors.push(stack.includes(message) ? stack : `${message}\n${stack}`);
+  });
+  const close = browser.close.bind(browser);
+  browser.close = async () => {
+    await close();
+    failOn(errors);
+  };
+  return () => errors.splice(0);
+}
+
+/** Fails the test that is running when there are errors left. */
+function failOn(errors) {
+  if (!errors.length) return;
+  const err = new Error('Errors in our code:\n' + errors.splice(0).join('\n'));
+  err.stack = ''; // The stacks of the errors themselves are what matters.
+  throw err;
+}
+
 async function launchExtension() {
   const extPath = path.join(root, 'dist', 'chrome');
   // An empty path means a temporary profile, which Playwright deletes on close.
@@ -64,7 +97,7 @@ async function launchExtension() {
     channel: 'chromium',
     args: [`--disable-extensions-except=${extPath}`, `--load-extension=${extPath}`],
   });
-  return { context };
+  return { context, takeErrors: watchErrors(context) };
 }
 
 /**
@@ -83,9 +116,12 @@ async function launchUserscript() {
         store.set(key, value);
       },
     };
+    // Playwright shows an error object in Firefox's console without its message.
+    const { warn } = console;
+    console.warn = (...args) => warn(args.join(' '));
   });
   await context.addInitScript({ content: script });
-  return { browser, context };
+  return { browser, context, takeErrors: watchErrors(context, browser) };
 }
 
 /** The ID Chrome gave the unpacked extension, read from its extensions page. */
@@ -102,6 +138,7 @@ module.exports = {
   defaultResolve,
   answerFor,
   routeFixtures,
+  failOn,
   launchExtension,
   launchUserscript,
   fixtures,

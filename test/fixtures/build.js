@@ -121,6 +121,14 @@ for (const page of [2, 3, 4, 5]) {
 
 out('captcha.html', m.captchaPage());
 
+// A page 2 whose "Next" link has an address that cannot be read: an error in the scan.
+out(
+  'search-us-bad-link.html',
+  m
+    .searchPage({ page: 2 })
+    .replace(/href="[^"]*"( class="[^"]*s-pagination-next)/, 'href="https://made-up:port/"$1'),
+);
+
 out(
   'search-uk.html',
   m.searchPage({

@@ -3,16 +3,50 @@
 // Loads the content script files into Node with a made-up page, in the order the browser uses.
 
 const path = require('node:path');
-const { JSDOM } = require('jsdom');
+const { inspect } = require('node:util');
+const { afterEach } = require('node:test');
+const { JSDOM, VirtualConsole } = require('jsdom');
 const manifest = require('../../src/manifest.firefox.json');
 
 const srcDir = path.resolve(__dirname, '..', '..', 'src');
+
+// What went wrong in our own code. A test fails when there is anything left at its end.
+const errors = [];
+
+const warn = console.warn;
+console.warn = (...args) => {
+  if (args[0] === 'Discount Sorter:') errors.push(args[1]);
+  else warn(...args);
+};
+
+/** The messages of the errors so far. A test that causes one on purpose takes it out with this. */
+function takeErrors() {
+  return errors.splice(0).map((err) => err.message);
+}
+
+afterEach(() => {
+  const left = errors.splice(0);
+  if (left.length)
+    throw new Error('Errors in our code:\n' + left.map((e) => inspect(e)).join('\n'));
+});
+
+// Work that was still planned when the last test ended.
+process.on('exit', () => {
+  if (!errors.length) return;
+  console.error('Errors in our code after the last test:', ...errors);
+  process.exitCode = 1;
+});
 
 function setupDom(
   html = '<!doctype html><html><body></body></html>',
   url = 'https://www.amazon.com/s?k=test',
 ) {
-  const dom = new JSDOM(html, { url, pretendToBeVisual: true });
+  // Errors in event handlers and observers. jsdom would only print them.
+  const virtualConsole = new VirtualConsole();
+  virtualConsole.on('jsdomError', (err) => {
+    if (err.type === 'unhandled-exception') errors.push(err.cause);
+  });
+  const dom = new JSDOM(html, { url, pretendToBeVisual: true, virtualConsole });
   const w = dom.window;
   for (const key of [
     'window',
@@ -59,4 +93,4 @@ function fragment(html) {
   return div.firstElementChild;
 }
 
-module.exports = { setupDom, loadLib, fragment };
+module.exports = { setupDom, loadLib, fragment, takeErrors };
