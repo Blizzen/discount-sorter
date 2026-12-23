@@ -115,8 +115,8 @@
       try {
         const found = findInData(JSON.parse(raw), false);
         if (found) return found;
-      } catch {
-        // Not JSON; skip it.
+      } catch (err) {
+        if (err.name !== 'SyntaxError') DS.report(err); // Text that is not JSON is skipped.
       }
     }
     return null;
@@ -155,7 +155,8 @@
     if (!cache.has(key)) {
       const p = (async () => {
         try {
-          const res = await DS.env.fetchSameOrigin(url);
+          const res = await DS.env.fetchSameOrigin(url).catch(() => null);
+          if (!res) return { status: 'error' };
           const doc = DS.env.parseHtml(res.text);
           if (blockedReason(doc, res.url)) return { status: 'blocked' };
           if (!res.ok || !doc.querySelector('#productTitle, #title, #dp, #ppd')) {
@@ -163,7 +164,8 @@
           }
           const amount = parseYearLow(doc);
           return amount ? { status: 'found', amount } : { status: 'none' };
-        } catch {
+        } catch (err) {
+          DS.report(err);
           return { status: 'error' };
         }
       })();

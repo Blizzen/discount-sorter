@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { stopClock } = require('../support/clock.js');
-const { setupDom, loadLib, fragment } = require('../support/dom.js');
+const { setupDom, loadLib, fragment, takeErrors } = require('../support/dom.js');
 const m = require('../support/markup.js');
 
 const wait = stopClock();
@@ -82,6 +82,7 @@ test('every result redrawn where it is while sorted: the old order comes back', 
   await wait(250);
   await sort('amazon');
   assert.equal(shown(), 'A B C');
+  assert.deepEqual(takeErrors(), ['unreadable card']);
 });
 
 test('a list with a product shown twice that is drawn again while sorted keeps its order', async () => {

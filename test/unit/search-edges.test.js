@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { stopClock } = require('../support/clock.js');
-const { setupDom, loadLib, fragment } = require('../support/dom.js');
+const { setupDom, loadLib, fragment, takeErrors } = require('../support/dom.js');
 const m = require('../support/markup.js');
 
 const wait = stopClock();
@@ -61,6 +61,8 @@ test('a list that is out of the page for a moment does not throw the scan away',
   await wait(300);
   assert.equal(shown(), 'A 2');
   assert.match(note(), /Added page 2/);
+  // Page 3 has no list to go into.
+  assert.match(takeErrors().join(), /^Cannot read properties of null \(reading 'insertBefore'\)$/);
 });
 
 test("Amazon's own sort by price, applied in place, is the order to go back to", async () => {

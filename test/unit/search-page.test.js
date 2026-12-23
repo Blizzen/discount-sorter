@@ -6,7 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { stopClock } = require('../support/clock.js');
-const { setupDom, loadLib, fragment } = require('../support/dom.js');
+const { setupDom, loadLib, fragment, takeErrors } = require('../support/dom.js');
 const m = require('../support/markup.js');
 
 const cards = [
@@ -48,6 +48,8 @@ test('a card that cannot be read stays in place and never breaks the order', asy
   await DS.settings.save({ order: 'amazon' });
   DS.search.apply();
   assert.deepEqual(asins(), ['B0TEST0001', 'B0TEST0002', 'B0TEST0003']);
+  // Reported once, however often the card is read.
+  assert.deepEqual(takeErrors(), ['unreadable card']);
 });
 
 test('the badge row stays inside the card when the price is a direct child', () => {

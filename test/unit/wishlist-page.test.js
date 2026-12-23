@@ -5,7 +5,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { setupDom, loadLib } = require('../support/dom.js');
+const { setupDom, loadLib, takeErrors } = require('../support/dom.js');
 const m = require('../support/markup.js');
 
 const items = [
@@ -83,6 +83,7 @@ test('an item that cannot be read stays in place and never breaks the order', as
   await DS.settings.save({ wishlistOrder: 'list' });
   DS.wishlist.apply();
   assert.deepEqual(ids(), ['I1', 'I2', 'I3']);
+  assert.deepEqual(takeErrors(), ['unreadable item']);
 });
 
 test('after the request limit, the list says more remain and the button still works', async () => {
