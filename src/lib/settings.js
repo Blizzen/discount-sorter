@@ -1,4 +1,6 @@
-// The user's choices, with first-run defaults. Loaded once, saved on every change.
+// The user's choices, with first-run defaults. Every setting is stored under its own name, so a
+// save writes only what was chosen and cannot undo a choice made in another tab or on another
+// device, or a setting that only a newer version knows.
 (function (root) {
   'use strict';
   const DS = (root.DS = root.DS || {});
@@ -44,14 +46,36 @@
   }
 
   let current = { ...DEFAULTS };
+  /** What storage held last, as this version understands it. */
+  let held = {};
+  /** Choices on their way to storage, by name, with the save each belongs to. */
+  const sending = new Map();
+  let reads = 0;
   const listeners = new Set();
 
-  async function load() {
+  /** Reads storage and applies what changed there. Choices on their way stay as they are. */
+  async function read() {
+    const number = ++reads;
+    let stored;
     try {
-      current = sanitize(await DS.env.readSettings());
+      stored = sanitize(await DS.env.readSettings(Object.keys(DEFAULTS)));
     } catch {
-      current = { ...DEFAULTS };
+      return;
     }
+    // Only the newest read counts. The answer to an older one can come later.
+    if (number !== reads) return;
+    const next = { ...current };
+    for (const key of Object.keys(DEFAULTS)) {
+      if (sending.has(key) || stored[key] === held[key]) continue;
+      held[key] = next[key] = stored[key];
+    }
+    if (JSON.stringify(next) === JSON.stringify(current)) return;
+    current = next;
+    for (const cb of listeners) DS.safely(() => cb(current));
+  }
+
+  async function load() {
+    await read();
     return current;
   }
 
@@ -59,14 +83,34 @@
     return current;
   }
 
+  /**
+   * Applies the choices to this page and sends them to storage, both at once: the pop-up can
+   * close right after. Resolves with whether storage took them. If not, they stay on this page
+   * until they are changed elsewhere.
+   */
   async function save(partial) {
     current = sanitize({ ...current, ...partial });
-    try {
-      await DS.env.writeSettings(current);
-    } catch {
-      // Storage can be unavailable in private windows; the choice still applies to this page.
+    const choices = {};
+    for (const key of Object.keys(partial)) {
+      if (!Object.hasOwn(DEFAULTS, key)) continue;
+      choices[key] = current[key];
+      sending.set(key, choices);
     }
-    return current;
+    let taken = true;
+    try {
+      await DS.env.writeSettings(choices);
+    } catch {
+      taken = false;
+    }
+    for (const key of Object.keys(choices)) {
+      // Not there: a newer save of this setting was answered first.
+      if (!sending.has(key)) continue;
+      if (taken) held[key] = choices[key];
+      if (sending.get(key) === choices) sending.delete(key);
+    }
+    // A change from elsewhere can have come in meanwhile.
+    read();
+    return taken;
   }
 
   function onChange(callback) {
@@ -74,12 +118,16 @@
   }
 
   function watch() {
-    DS.env.onSettingsChanged((value) => {
-      const next = sanitize(value);
-      if (JSON.stringify(next) === JSON.stringify(current)) return;
-      current = next;
-      for (const cb of listeners) DS.safely(() => cb(current));
+    DS.env.onSettingsChanged(read);
+    // A page kept for Back and Forward gets no events, and Firefox never answers its storage calls.
+    window.addEventListener('pageshow', (event) => {
+      if (!event.persisted) return;
+      sending.clear();
+      held = {};
+      read();
     });
+    // A change between the first read and now brought no event.
+    read();
   }
 
   DS.settings = { DEFAULTS, ORDERS, WISHLIST_ORDERS, sanitize, load, get, save, onChange, watch };

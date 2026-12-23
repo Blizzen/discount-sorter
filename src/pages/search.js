@@ -11,6 +11,8 @@
   const state = {
     store: null,
     controls: {},
+    numbers: {}, // the numbers the boxes stand for
+    typing: null, // the box with a number that is not saved yet
   };
 
   function isSearchPage(loc) {
@@ -114,18 +116,56 @@
     return el('label', { className: 'ds-check' }, input, ' ', label);
   }
 
+  /** Shows the number in use, which can differ from the one typed, such as 95 for 200. */
+  function showNumber(key) {
+    const number = DS.settings.get()[key];
+    state.numbers[key] = number;
+    state.controls[key].value = number || '';
+  }
+
+  /**
+   * A held arrow key changes the box many times a second, and a browser allows about 120 writes a
+   * minute. So the number is saved once it settles, or at once when the box loses focus.
+   */
   function numberInput(key, attrs) {
     const input = el('input', { type: 'number', inputmode: 'decimal', ...attrs });
+    let timer = null;
+    let entered = false;
+    let refused = false; // the last number did not reach storage, so the same one is sent again
     const commit = () => {
-      DS.settings.save({ [key]: input.value === '' ? 0 : Number(input.value) });
-      apply();
+      clearTimeout(timer);
+      if (state.typing !== input) return;
+      state.typing = null;
+      const number = input.value === '' ? 0 : Number(input.value);
+      const changed = DS.settings.sanitize({ [key]: number })[key] !== DS.settings.get()[key];
+      if (changed || refused) {
+        DS.settings.save({ [key]: number }).then((taken) => {
+          refused = !taken;
+        });
+      }
+      if (entered) showNumber(key);
+      else state.numbers[key] = DS.settings.get()[key];
+      if (changed) apply();
     };
-    input.addEventListener('change', () => {
+    const wait = (event) => {
+      entered = event.type === 'change';
+      state.typing = input;
+      clearTimeout(timer);
+      timer = setTimeout(commit, 400);
+    };
+    input.addEventListener('input', wait);
+    input.addEventListener('change', wait);
+    input.addEventListener('blur', () => {
+      entered = true;
       commit();
-      // Show the number in use, which can differ from the one typed, such as 95 for 200.
-      input.value = DS.settings.get()[key] || '';
     });
-    input.addEventListener('input', DS.debounce(commit, 400));
+    input.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      entered = true;
+      commit();
+    });
+    // The page can be left before the time is up. Firefox 140 may no longer take a save here.
+    window.addEventListener('pagehide', commit);
     state.controls[key] = input;
     return input;
   }
@@ -305,9 +345,10 @@
     const c = state.controls;
     if (!c.order) return;
     c.order.value = s.order;
-    if (document.activeElement !== c.minPct) c.minPct.value = s.minPct ? String(s.minPct) : '';
-    if (document.activeElement !== c.minSaved) {
-      c.minSaved.value = s.minSaved ? String(s.minSaved) : '';
+    for (const key of ['minPct', 'minSaved']) {
+      // A number being typed stays. One in a box with focus stays until it is changed elsewhere.
+      if (state.typing === c[key]) continue;
+      if (document.activeElement !== c[key] || s[key] !== state.numbers[key]) showNumber(key);
     }
     for (const key of ['hideSponsored', 'couponsOnly', 'dealsOnly', 'dim']) c[key].checked = s[key];
     c.moreBody.hidden = !s.moreOpen;

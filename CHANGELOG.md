@@ -7,6 +7,10 @@
 - The count in the status line follows when you delete a wishlist item or when Amazon takes results out.
 - Switching off also cleans results and items that Amazon has taken out of the page and puts back later.
 - After Firefox updates the add-on, open search and wishlist tabs keep working, with one set of controls and badges, and still go back to Amazon's order.
+- Your settings are no longer lost or changed back when you use several tabs or devices, or when the browser cannot read them for a moment. The settings you have now are kept.
+- The pop-up says so when a choice could not be saved.
+- A number box shows the new number after a reset or a change in another tab, also while the cursor is in it.
+- Holding an arrow key in a number box no longer uses up the number of times a browser lets settings be saved. The number is used once you stop.
 
 ## 1.0.1 (2026-12-23)
 

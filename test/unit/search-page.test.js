@@ -183,11 +183,138 @@ test('a number box shows the number in use, not one outside its range', async ()
   input.focus();
   input.value = '200';
   input.dispatchEvent(new globalThis.Event('change'));
+  await wait(400);
   assert.equal(DS.settings.get().minPct, 95);
   assert.equal(input.value, '95');
   input.value = '0';
   input.dispatchEvent(new globalThis.Event('change'));
+  await wait(400);
   assert.equal(input.value, '');
+  input.blur();
+});
+
+test('a held arrow key in a number box is saved once, or at once on leaving the box', async () => {
+  const input = DS.search.controls().minPct;
+  const { save } = DS.settings;
+  const saves = [];
+  DS.settings.save = (partial) => {
+    saves.push(partial.minPct);
+    return save(partial);
+  };
+  const hold = async (from, to) => {
+    for (let n = from; n <= to; n += 1) {
+      input.value = String(n);
+      input.dispatchEvent(new globalThis.Event('input'));
+      input.dispatchEvent(new globalThis.Event('change'));
+      await wait(30);
+    }
+  };
+  try {
+    input.focus();
+    await hold(1, 20);
+    assert.deepEqual(saves, []);
+    await wait(400);
+    assert.deepEqual(saves, [20]);
+    await hold(21, 25);
+    input.blur();
+    assert.deepEqual(saves, [20, 25]);
+    await wait(500);
+    assert.deepEqual(saves, [20, 25]);
+  } finally {
+    DS.settings.save = save;
+    await DS.settings.save({ minPct: 0 });
+    DS.search.apply();
+  }
+});
+
+test('a number is saved when the page is left before it settled', async () => {
+  const input = DS.search.controls().minPct;
+  input.focus();
+  input.value = '40';
+  input.dispatchEvent(new globalThis.Event('input'));
+  input.dispatchEvent(new globalThis.Event('change'));
+  globalThis.window.dispatchEvent(new globalThis.window.Event('pagehide'));
+  assert.equal(DS.settings.get().minPct, 40);
+  await DS.settings.save({ minPct: 0 });
+  DS.search.apply();
+  input.blur();
+});
+
+test('Enter saves the number at once, and once', async () => {
+  const input = DS.search.controls().minPct;
+  const { save } = DS.settings;
+  const saves = [];
+  DS.settings.save = async (partial) => {
+    saves.push(partial.minPct);
+    await save(partial);
+    return true;
+  };
+  try {
+    input.focus();
+    input.value = '200';
+    input.dispatchEvent(new globalThis.Event('input'));
+    input.dispatchEvent(new globalThis.KeyboardEvent('keydown', { key: 'Enter' }));
+    assert.deepEqual(saves, [200]);
+    assert.equal(input.value, '95');
+    input.dispatchEvent(new globalThis.Event('change'));
+    await wait(500);
+    assert.deepEqual(saves, [200]);
+  } finally {
+    DS.settings.save = save;
+    await DS.settings.save({ minPct: 0 });
+    DS.search.apply();
+    input.blur();
+  }
+});
+
+test('a number that was refused is sent again when it is entered again', async () => {
+  const input = DS.search.controls().minPct;
+  const { save } = DS.settings;
+  const answers = [false, true];
+  const saves = [];
+  DS.settings.save = async (partial) => {
+    saves.push(partial.minPct);
+    await save(partial);
+    return answers.shift();
+  };
+  const enter = async () => {
+    input.value = '30';
+    input.dispatchEvent(new globalThis.Event('change'));
+    await wait(400);
+  };
+  try {
+    await enter();
+    await enter();
+    await enter();
+    assert.deepEqual(saves, [30, 30]);
+  } finally {
+    DS.settings.save = save;
+    await DS.settings.save({ minPct: 0 });
+    DS.search.apply();
+  }
+});
+
+test('a number box in use shows a change from elsewhere, but keeps what is being typed', async () => {
+  const input = DS.search.controls().minPct;
+  input.focus();
+  input.value = '200';
+  input.dispatchEvent(new globalThis.Event('input'));
+  await wait(400);
+  assert.equal(DS.settings.get().minPct, 95);
+  assert.equal(input.value, '200');
+  await DS.settings.save({ minPct: 0 }); // As a reset in the pop-up would.
+  DS.search.apply();
+  assert.equal(globalThis.document.activeElement, input);
+  assert.equal(input.value, '');
+  input.value = '3';
+  input.dispatchEvent(new globalThis.Event('input'));
+  await DS.settings.save({ minPct: 50 });
+  DS.search.apply();
+  assert.equal(input.value, '3');
+  await wait(400);
+  assert.equal(DS.settings.get().minPct, 3);
+  await DS.settings.save({ minPct: 0 });
+  DS.search.apply();
   input.blur();
 });
 

@@ -36,6 +36,8 @@ const PREFS = {
   'network.proxy.ssl_port': 9,
   'network.proxy.failover_direct': false,
   'network.proxy.allow_bypass': false,
+  // The pop-up page is an ordinary tab here, and has to be able to close itself.
+  'dom.allow_scripts_to_close_windows': true,
   // Firefox's own checks for a connection would only keep trying.
   'network.captive-portal-service.enabled': false,
   'network.connectivity-service.enabled': false,
@@ -173,6 +175,10 @@ async function launchAddon(resolve) {
 
     return {
       run,
+      goto: (address) =>
+        send('browsingContext.navigate', { context, url: address, wait: 'complete' }),
+      /** Goes back or forward by a number of pages. */
+      go: (delta) => send('browsingContext.traverseHistory', { context, delta }),
       reload: () => send('browsingContext.reload', { context, wait: 'complete' }),
       /** The text of the first match, or null. */
       text: (selector) => run((s) => document.querySelector(s)?.textContent ?? null, selector),

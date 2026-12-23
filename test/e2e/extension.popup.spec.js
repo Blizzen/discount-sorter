@@ -47,6 +47,25 @@ test('compact badges and on/off apply to open Amazon tabs', async () => {
   await expect(search.locator('.ds-strip')).toBeVisible();
 });
 
+test('says so when a choice could not be saved', async () => {
+  const status = popup.locator('#saved');
+  await popup.getByLabel('Compact badges').check();
+  await expect(status).toHaveText('Saved.');
+  await popup.evaluate(() => {
+    const { writeSettings } = globalThis.DS.env;
+    globalThis.DS.env.writeSettings = async () => {
+      globalThis.DS.env.writeSettings = writeSettings;
+      throw new Error('too many writes');
+    };
+  });
+  await popup.getByLabel('Compact badges').uncheck();
+  await expect(status).toHaveText('Could not save. Try again in a minute.');
+  await popup.getByLabel('Hide sponsored results').uncheck();
+  await expect(status).toHaveText('Saved.');
+  // The refused choice did not reach the open tab, and is not sent later.
+  await expect(search.locator('[data-asin="B0TEST0002"] .ds-badge')).toHaveText(`${M}33%`);
+});
+
 test('defaults set here show in the strip, and reset restores first-run settings', async () => {
   await popup.getByLabel('Order search results by').selectOption('pct');
   await expect(search.getByLabel('Order these results')).toHaveValue('pct');

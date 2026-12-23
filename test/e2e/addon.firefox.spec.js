@@ -92,6 +92,44 @@ test('search: the order is kept after a reload', async () => {
   ).toBe('B0TEST0003');
 });
 
+test('search: settings are saved after Back and Forward', async () => {
+  const page = await open(SEARCH, '.ds-strip');
+  await page.goto('https://www.amazon.com/s?k=second');
+  await shows(page, '.ds-strip', /./);
+  const at = (search) =>
+    expect.poll(() => page.run(() => location.search), { timeout: 20000 }).toBe(search);
+  await page.go(-1);
+  await at('?k=desk+lamp');
+  // Leaves while the write is under way. Firefox keeps the page, but never answers that write.
+  await page.run(() => {
+    window.addEventListener('pageshow', (event) => {
+      document.title = event.persisted ? 'kept' : 'new';
+    });
+    const order = document.querySelector('.ds-strip select');
+    order.value = 'pct';
+    order.dispatchEvent(new Event('change'));
+    history.forward();
+  });
+  await at('?k=second');
+  await page.go(-1);
+  await at('?k=desk+lamp');
+  await expect.poll(() => page.text('title'), { timeout: 20000 }).toBe('kept');
+  await page.click('.ds-strip label', 'Hide sponsored');
+  await expect
+    .poll(async () => {
+      await page.reload();
+      await shows(page, '.ds-strip', /./);
+      return page.run(() => {
+        const strip = document.querySelector('.ds-strip');
+        return [
+          strip.querySelector('select').value,
+          strip.querySelector('[type=checkbox]').checked,
+        ];
+      });
+    })
+    .toEqual(['pct', false]);
+});
+
 test('product page: the card explains the price', async () => {
   const page = await open('https://www.amazon.com/dp/B0TEST0002', '.ds-card-summary');
   await shows(page, '.ds-card-summary', new RegExp(`${M}33% vs Typical`));
@@ -164,4 +202,38 @@ test('switching off also cleans results that the page has taken out', async () =
   expect(
     await page.run(() => document.querySelectorAll('.ds-ui, .ds-hidden, [data-ds-order]').length),
   ).toBe(0);
+});
+
+test('toolbar pop-up: a choice is kept when the pop-up closes right after', async () => {
+  const page = await open(SEARCH, '.ds-strip');
+  const popup = await firefox.open(popupUrl);
+  await shows(popup, '#version', `Version ${version}.`);
+  const closing = popup.run(() => {
+    document.getElementById('compact').click();
+    window.close();
+  });
+  await closing.catch(() => {}); // The answer can be lost with the page.
+  await shows(page, BADGE, `${M}33%`);
+  await page.reload();
+  await shows(page, BADGE, `${M}33%`);
+});
+
+test('settings stored by 1.0 are still in force', async () => {
+  const page = await open(SEARCH, '.ds-strip');
+  const popup = await firefox.open(popupUrl);
+  await popup.run(() => {
+    globalThis.browser.storage.sync.set({
+      settings: { enabled: true, compact: true, order: 'pct' },
+    });
+  });
+  await shows(page, BADGE, `${M}33%`);
+  // Another choice leaves them as they are.
+  await page.click('.ds-strip label', 'Hide sponsored');
+  await page.reload();
+  await shows(page, BADGE, `${M}33%`);
+  const controls = () => {
+    const strip = document.querySelector('.ds-strip');
+    return [strip.querySelector('select').value, strip.querySelector('[type=checkbox]').checked];
+  };
+  expect(await page.run(controls)).toEqual(['pct', false]);
 });
