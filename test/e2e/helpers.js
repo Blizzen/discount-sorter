@@ -5,7 +5,6 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const os = require('node:os');
 const { chromium, firefox } = require('@playwright/test');
 
 const root = path.resolve(__dirname, '..', '..');
@@ -57,12 +56,12 @@ async function routeFixtures(context, resolve = defaultResolve, log = []) {
 
 async function launchExtension() {
   const extPath = path.join(root, 'dist', 'chrome');
-  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-profile-'));
-  const context = await chromium.launchPersistentContext(userDataDir, {
+  // An empty path means a temporary profile, which Playwright deletes on close.
+  const context = await chromium.launchPersistentContext('', {
     channel: 'chromium',
     args: [`--disable-extensions-except=${extPath}`, `--load-extension=${extPath}`],
   });
-  return { context, userDataDir };
+  return { context };
 }
 
 /**
