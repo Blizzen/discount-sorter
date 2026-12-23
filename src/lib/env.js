@@ -68,7 +68,8 @@
 
   /**
    * Requests a page from the store the user is on, with the user's own session, like the page
-   * itself would. Any other address is refused.
+   * itself would. Any other address is refused with an error. Resolves to null when the request
+   * fails, is cancelled, or its answer cannot be read.
    */
   async function fetchSameOrigin(url, options = {}) {
     const target = new URL(url, location.href);
@@ -78,13 +79,17 @@
       typeof content !== 'undefined' && content && typeof content.fetch === 'function'
         ? content.fetch.bind(content)
         : fetch;
-    const res = await pageFetch(target.href, {
-      credentials: 'same-origin',
-      signal: options.signal,
-      headers: { Accept: 'text/html' },
-    });
-    const text = await res.text();
-    return { ok: res.ok, status: res.status, url: res.url || target.href, text };
+    try {
+      const res = await pageFetch(target.href, {
+        credentials: 'same-origin',
+        signal: options.signal,
+        headers: { Accept: 'text/html' },
+      });
+      const text = await res.text();
+      return { ok: res.ok, status: res.status, url: res.url || target.href, text };
+    } catch {
+      return null;
+    }
   }
 
   function parseHtml(text) {

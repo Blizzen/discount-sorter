@@ -230,7 +230,7 @@
         const url = moreUrl();
         if (document.querySelector('#endOfListMarker') || !url) break;
         if (i > 0) await DS.sleep(1000 + Math.random() * 2000, signal);
-        const res = await DS.env.fetchSameOrigin(url, { signal }).catch(() => null);
+        const res = await DS.env.fetchSameOrigin(url, { signal });
         signal.throwIfAborted();
         if (!res) {
           reason = 'error';

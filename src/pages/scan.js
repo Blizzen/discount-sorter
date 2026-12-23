@@ -258,7 +258,7 @@
         const cancel = progress(page);
         if (requests === 0) cancel.focus();
         requests += 1;
-        const res = await DS.env.fetchSameOrigin(url, { signal }).catch(() => null);
+        const res = await DS.env.fetchSameOrigin(url, { signal });
         signal.throwIfAborted();
         if (!res) {
           reason = 'error';
