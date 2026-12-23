@@ -157,6 +157,14 @@ for (const [name, page] of Object.entries(pages)) {
     assert.equal(shown(), '1 4 2 3');
   });
 
+  test(`${name}: a price that changes right before the user sorts is not missed`, async () => {
+    await open();
+    item(1).querySelector('.a-offscreen').firstChild.nodeValue = '$15.00';
+    await set({ [page.setting]: 'pct' });
+    assert.match(item(1).querySelector('.ds-badge').textContent, name === 'search' ? /75%/ : /ref/);
+    assert.equal(item(1).querySelectorAll('.ds-badges').length, 1);
+  });
+
   test(`${name}: a badge that the page draws again from its own copy still works`, async () => {
     await open();
     const node = item(3);

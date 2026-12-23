@@ -249,10 +249,11 @@
 
     function markStale(records) {
       let found = false;
-      // Many changes in a row have the same target.
-      for (const node of new Set(records.map((r) => r.target))) {
-        const target = node.nodeType === 1 ? node : node.parentElement;
-        const item = target && target.closest(page.itemSel);
+      let item = null;
+      for (const { target } of records) {
+        // Most changes are in the same item as the one before, and closest() is slow.
+        if (item && item.contains(target)) continue;
+        item = (target.nodeType === 1 ? target : target.parentElement)?.closest(page.itemSel);
         if (!item || !data.has(item)) continue;
         stale.add(item);
         found = true;

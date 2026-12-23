@@ -51,6 +51,7 @@ test('a price that is shown instead of another, or drawn again, is read again', 
 test('a price that only the item itself states is read again', async () => {
   open(item(30));
   li().querySelector('.a-price').remove();
+  await wait(250);
   li().dataset.price = '40';
   await wait(250);
   assert.equal(badge().textContent, `${DS.MINUS}20% since added`);
