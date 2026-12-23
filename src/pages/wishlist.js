@@ -10,7 +10,9 @@
   const state = {
     store: null,
     data: new WeakMap(),
-    counter: 0,
+    items: [], // what the last apply() worked on
+    list: null, // the list that apply() last put in order, and that order
+    order: null,
     strip: null,
     controls: {},
     observer: null,
@@ -100,7 +102,6 @@
   }
 
   function processItem(li, s) {
-    if (!li.dataset.dsOrder) li.dataset.dsOrder = String(state.counter++);
     let entry = state.data.get(li);
     if (!entry) {
       entry = { d: DS.card.readWishlistItem(li, state.store), compact: null };
@@ -142,10 +143,13 @@
     const sorted = sortItems(items, order).map((i) => i.el);
     let i = 0;
     const desired = children.map((c) => (moving.has(c) ? sorted[i++] : c));
-    if (desired.every((c, idx) => c === children[idx])) return;
-    const frag = document.createDocumentFragment();
-    for (const c of desired) frag.append(c);
-    ul.append(frag);
+    DS.arrange(ul, desired);
+  }
+
+  function numberItems(ul, lis) {
+    const sorted = state.list === ul && state.order !== 'list';
+    DS.order.number(lis, sorted, state.items);
+    state.list = ul;
   }
 
   function buildStrip() {
@@ -237,10 +241,23 @@
     }
   }
 
+  // Remove everything this extension added, for when it is switched off.
   function cleanup() {
+    if (state.controller) state.controller.abort();
     if (state.strip) state.strip.remove();
     for (const n of document.querySelectorAll('.ds-badges')) n.remove();
     for (const n of document.querySelectorAll('.ds-hidden')) n.classList.remove('ds-hidden');
+    const ul = list();
+    if (ul) {
+      const lis = itemsOf(ul);
+      numberItems(ul, lis);
+      const items = lis.map((li) => ({ el: li, index: Number(li.dataset.dsOrder) }));
+      reorder(ul, items, 'list');
+      state.order = 'list';
+    }
+    // Amazon's changes are not seen from here on, so everything is read again when switched on.
+    state.data = new WeakMap();
+    DS.popover.close(false);
   }
 
   function apply() {
@@ -263,7 +280,9 @@
       state.controls.order.value = s.wishlistOrder;
       state.controls.only.checked = s.wishlistDiscountedOnly;
       const items = [];
-      for (const li of itemsOf(ul)) {
+      const lis = itemsOf(ul);
+      numberItems(ul, lis);
+      for (const li of lis) {
         const d = DS.safely(() => processItem(li, s), null);
         if (d) items.push({ el: li, data: d, index: Number(li.dataset.dsOrder) });
       }
@@ -271,6 +290,8 @@
         item.el.classList.toggle('ds-hidden', s.wishlistDiscountedOnly && !discounted(item.data));
       }
       reorder(ul, items, s.wishlistOrder);
+      state.order = s.wishlistOrder;
+      state.items = items;
       setStatus(items);
     } finally {
       if (watch) resume();
@@ -314,6 +335,7 @@
         if (document.querySelector('#endOfListMarker') || !url) break;
         if (i > 0) await DS.sleep(1000 + Math.random() * 2000, signal);
         const res = await DS.env.fetchSameOrigin(url, { signal });
+        signal.throwIfAborted();
         const doc = DS.env.parseHtml(res.text);
         const blocked = DS.history.blockedReason(doc, res.url);
         if (blocked) {

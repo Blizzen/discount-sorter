@@ -134,6 +134,43 @@
     });
   }
 
+  /** The positions in a list of different numbers that form its longest rising run, as a Set. */
+  function risingRun(list) {
+    const tails = []; // tails[n]: where the best run of n + 1 numbers ends
+    const before = [];
+    list.forEach((value, i) => {
+      let lo = 0;
+      let hi = tails.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (list[tails[mid]] < value) lo = mid + 1;
+        else hi = mid;
+      }
+      before[i] = lo ? tails[lo - 1] : -1;
+      tails[lo] = i;
+    });
+    const run = new Set();
+    for (let i = tails.length ? tails[tails.length - 1] : -1; i >= 0; i = before[i]) run.add(i);
+    return run;
+  }
+
+  /**
+   * Puts the children of parent in the desired order (all of them, each once). Moves as few as
+   * possible: a moved card is laid out again, reloads any frame inside it and loses focus.
+   */
+  function arrange(parent, desired) {
+    const at = new Map([...parent.children].map((c, i) => [c, i]));
+    const stay = risingRun(desired.map((c) => at.get(c)));
+    if (stay.size === desired.length) return;
+    const focused = document.activeElement;
+    for (let i = desired.length - 1; i >= 0; i--) {
+      if (!stay.has(i)) parent.insertBefore(desired[i], desired[i + 1] || null);
+    }
+    if (focused !== document.activeElement && parent.contains(focused)) {
+      focused.focus({ preventScroll: true });
+    }
+  }
+
   const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction', 'xlink:href', 'data']);
 
   /**
@@ -169,6 +206,7 @@
     safely,
     debounce,
     sleep,
+    arrange,
     uid,
     makeInert,
   });
