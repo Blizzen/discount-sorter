@@ -7,13 +7,19 @@
     return s.minPct > 0 || s.minSaved > 0 || s.couponsOnly || s.dealsOnly;
   }
 
-  /** 'sponsored', 'filtered' or null for an item that stays. */
-  function verdict(d, s) {
+  /**
+   * 'sponsored', 'filtered' or null for an item that stays.
+   * currency: the one of most items, when it is known. An amount saved in another one cannot be
+   * compared with the least amount asked for, so such an item does not pass that filter.
+   */
+  function verdict(d, s, currency = d.currency) {
     if (s.hideSponsored && d.sponsored) return 'sponsored';
     if (!filtersActive(s)) return null;
     if (!d.readable) return 'filtered';
     if (s.minPct > 0 && d.total < s.minPct) return 'filtered';
-    if (s.minSaved > 0 && d.saved < s.minSaved) return 'filtered';
+    if (s.minSaved > 0) {
+      if (!DS.money.same(d.currency, currency) || d.saved < s.minSaved) return 'filtered';
+    }
     if (s.couponsOnly && d.couponPrice == null) return 'filtered';
     if (s.dealsOnly && !d.deal) return 'filtered';
     return null;
@@ -25,18 +31,26 @@
     price: (d) => d.finalPrice,
   };
 
+  // These orders compare amounts of money, not percentages.
+  const BY_AMOUNT = new Set(['saved', 'price']);
+
   /**
    * Sorts items of the form { data, index } for the chosen order. Items without a price go
-   * last; ties keep Amazon's order.
+   * last; ties keep Amazon's order. When amounts are compared, only items in the currency of
+   * most of them can be; those in any other one come after them, in Amazon's order.
    */
   function sortItems(items, order) {
     const key = KEYS[order];
+    const fits = BY_AMOUNT.has(order) ? DS.money.comparable(items.map((i) => i.data)) : () => true;
     return [...items].sort((a, b) => {
       if (key) {
         const ra = a.data && a.data.readable;
         const rb = b.data && b.data.readable;
         if (ra !== rb) return ra ? -1 : 1;
-        if (ra && rb) {
+        const fa = ra && fits(a.data);
+        const fb = rb && fits(b.data);
+        if (fa !== fb) return fa ? -1 : 1;
+        if (fa && fb) {
           const diff = key(a.data) - key(b.data);
           if (diff) return diff;
         }
@@ -98,10 +112,11 @@
     let filtered = 0;
     let best = 0;
     let readable = 0;
+    const currency = DS.money.mostUsed(items.map((i) => i.data));
     for (const { data } of items) {
       total += 1;
       if (data.readable) readable += 1;
-      const v = verdict(data, s);
+      const v = verdict(data, s, currency);
       if (v === 'sponsored') sponsored += 1;
       else if (v === 'filtered') filtered += 1;
       if (v !== 'sponsored' && data.readable && data.total > best) best = data.total;

@@ -4,6 +4,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { stopClock } = require('../support/clock.js');
 const { setupDom, loadLib, fragment } = require('../support/dom.js');
 const m = require('../support/markup.js');
 
@@ -13,6 +14,7 @@ const { eur, eurCode, eurAfter, eurSpaced, vnd, yen, kwd } = m.ABROAD;
 
 setupDom();
 let DS = loadLib();
+const wait = stopClock();
 const { STORES } = DS.stores;
 const US = STORES['www.amazon.com'];
 const CA = STORES['www.amazon.ca'];
@@ -230,7 +232,63 @@ test('the 1-year low is loaded again for another currency', async () => {
   });
 });
 
+test('amounts in the rarer currency come last, and do not pass an amount filter', () => {
+  const data = (currency, price, amount) =>
+    read({ currency, price, ref: { label: 'Typical:', amount } });
+  const items = [
+    data(eur, 10, 90),
+    data('$', 30, 40),
+    data(yen, 5, 5000),
+    data('$', 20, 50),
+    { readable: false },
+  ].map((d, index) => ({ data: d, index }));
+  const ids = (order) => DS.order.sortItems(items, order).map((i) => i.index);
+  assert.deepEqual(ids('saved'), [3, 1, 0, 2, 4]);
+  assert.deepEqual(ids('price'), [3, 1, 0, 2, 4]);
+  // Percentages can be compared whatever the currency.
+  assert.deepEqual(ids('pct'), [2, 0, 3, 1, 4]);
+  const s = { ...DS.settings.DEFAULTS, minSaved: 5 };
+  assert.equal(DS.order.summarize(items, s).filtered, 3);
+  assert.equal(DS.order.verdict(items[0].data, s, null), 'filtered');
+  assert.equal(DS.order.verdict(items[1].data, s, null), null);
+  const wish = (id, currency, price, was) => ({
+    index: id,
+    data: {
+      readable: true,
+      currency: DS.money.read(m.money(price, currency), US).currency,
+      drop: { pct: 10, saved: was - price },
+    },
+  });
+  const list = [wish(0, yen, 100, 900), wish(1, '$', 10, 20), wish(2, '$', 10, 30)];
+  const order = (key) => DS.wishlist.sortItems(list, key).map((i) => i.index);
+  assert.deepEqual(order('dropSaved'), [2, 1, 0]);
+});
+
 const $ = (selector) => globalThis.document.querySelector(selector);
+
+test('search page: labels, pop-up and badge follow the currency of the results', async () => {
+  const ref = { label: 'Typical:', amount: 60 };
+  const cards = [1, 2, 3].map((n) =>
+    m.searchCard({ asin: `B0TEST000${n}`, price: 50, ref, currency: n < 3 ? eur : '$' }),
+  );
+  setupDom(m.searchPage({ cards }), 'https://www.amazon.com/s?k=desk+lamp');
+  DS = loadLib();
+  DS.search.start(US);
+  assert.equal($('option[value="saved"]').textContent, '€ saved');
+  assert.match($('.ds-more').textContent, /Saved at least €/);
+  $('[data-asin="B0TEST0001"] .ds-badge').click();
+  assert.match($('.ds-pop').textContent, /You save€10\.00/);
+  DS.popover.close(false);
+  // Amazon draws the prices again in dollars, with the same numbers.
+  for (const n of globalThis.document.querySelectorAll('.a-price .a-offscreen')) {
+    n.textContent = n.textContent.replace('€', '$');
+  }
+  await wait(300);
+  assert.equal($('option[value="saved"]').textContent, '$ saved');
+  assert.match($('.ds-more').textContent, /Saved at least \$/);
+  $('[data-asin="B0TEST0001"] .ds-badge').click();
+  assert.match($('.ds-pop').textContent, /You save\$10\.00/);
+});
 
 test('product page: the card writes every amount like the price', () => {
   setupDom(
@@ -253,7 +311,7 @@ test('product page: the card writes every amount like the price', () => {
   assert.doesNotMatch(text, /\$/);
 });
 
-test('wishlist page: the pop-up writes the amounts like the price', () => {
+test('wishlist page: the label and the pop-up name the currency of the list', () => {
   const items = [
     m.wishlistItem({
       id: 'I1',
@@ -267,6 +325,7 @@ test('wishlist page: the pop-up writes the amounts like the price', () => {
   setupDom(m.wishlistPage({ items }), 'https://www.amazon.com/hz/wishlist/ls/MADEUPLIST');
   DS = loadLib();
   DS.wishlist.start(US);
+  assert.equal($('option[value="dropSaved"]').textContent, '€ dropped since added');
   $('.ds-badge').click();
   assert.match(
     $('.ds-pop').textContent,

@@ -130,9 +130,14 @@
 
   function sortItems(items, order) {
     const key = KEYS[order];
+    // Amounts in another currency than most items have cannot be compared, so they come after.
+    const fits = order === 'dropSaved' ? DS.money.comparable(items.map((i) => i.data)) : () => true;
     return [...items].sort((a, b) => {
       if (key) {
         if (a.data.readable !== b.data.readable) return a.data.readable ? -1 : 1;
+        const fa = fits(a.data);
+        if (fa !== fits(b.data)) return fa ? -1 : 1;
+        if (!fa) return a.index - b.index;
         const diff = key(a.data) - key(b.data);
         if (diff) return diff;
       }
@@ -171,7 +176,7 @@
       },
       el('option', { value: 'list' }, 'List order'),
       el('option', { value: 'dropPct' }, '% dropped since added'),
-      el('option', { value: 'dropSaved' }, `${state.store.sign} dropped since added`),
+      (c.dropOption = el('option', { value: 'dropSaved' })),
       el('option', { value: 'pct' }, 'Current % off'),
     );
     c.only = el('input', {
@@ -212,6 +217,14 @@
         c.area,
       ),
     );
+  }
+
+  /** The label names the currency of the items. */
+  function showCurrency(items) {
+    const currency = DS.money.mostUsed(items.map((i) => i.data));
+    const text = `${DS.money.markOf(state.store, currency) || 'Amount'} dropped since added`;
+    const option = state.controls.dropOption;
+    if (option.textContent !== text) option.textContent = text;
   }
 
   function placeStrip(ul) {
@@ -289,6 +302,7 @@
         const d = DS.safely(() => processItem(li, s), null);
         if (d) items.push({ el: li, data: d, index: Number(li.dataset.dsOrder) });
       }
+      showCurrency(items);
       for (const item of items) {
         item.el.classList.toggle('ds-hidden', s.wishlistDiscountedOnly && !discounted(item.data));
       }

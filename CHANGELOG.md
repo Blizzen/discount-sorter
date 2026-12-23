@@ -5,6 +5,8 @@
 - Amounts are shown in the currency the page shows, written the same way. Before, a price of €27.50 on amazon.com appeared as $27.50 in the pop-up.
 - Coupons, the drop since you added an item and the 1-year low are also read when Amazon shows prices in another currency.
 - An amount in another currency than the price is ignored, so two currencies are never compared.
+- "$ saved", "Saved at least $" and "$ dropped since added" name the currency of the results on the page.
+- When results show different currencies, ordering by an amount puts those in the less common ones last, and "Saved at least" leaves them out.
 
 ## 1.0.1 (2026-12-23)
 

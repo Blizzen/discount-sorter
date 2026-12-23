@@ -211,7 +211,7 @@
       },
       el('option', { value: 'amazon' }, "Amazon's order"),
       el('option', { value: 'pct' }, '% off'),
-      el('option', { value: 'saved' }, `${state.store.sign} saved`),
+      (c.savedOption = el('option', { value: 'saved' })),
       el('option', { value: 'price' }, 'Price after coupon'),
     );
 
@@ -264,10 +264,11 @@
       'More filters',
     );
 
+    c.savedSign = el('span');
     c.moreBody = el(
       'div',
       { id: moreId, className: 'ds-row ds-more', role: 'group', 'aria-label': 'More filters' },
-      el('label', { className: 'ds-field' }, `Saved at least ${state.store.sign}`, minSaved),
+      el('label', { className: 'ds-field' }, 'Saved at least ', c.savedSign, minSaved),
       checkbox('couponsOnly', 'Coupons only'),
       checkbox('dealsOnly', 'Deals only'),
       checkbox('dim', 'Dim instead of hide'),
@@ -357,6 +358,16 @@
       ),
       c.body,
     );
+  }
+
+  /** The labels name the currency of the results. */
+  function showCurrency(currency) {
+    const c = state.controls;
+    const mark = DS.money.markOf(state.store, currency);
+    const text = `${mark || 'Amount'} saved`;
+    if (c.savedOption.textContent === text) return;
+    c.savedOption.textContent = text;
+    c.savedSign.textContent = mark;
   }
 
   function syncControls() {
@@ -464,8 +475,10 @@
         const d = DS.safely(() => processCard(card, settings), null);
         if (d) items.push({ el: card, data: d, index: Number(card.dataset.dsOrder) });
       }
+      const currency = DS.money.mostUsed(items.map((i) => i.data));
+      showCurrency(currency);
       for (const item of items) {
-        const v = DS.order.verdict(item.data, settings);
+        const v = DS.order.verdict(item.data, settings, currency);
         const hide = v === 'sponsored' || (v === 'filtered' && !settings.dim);
         item.el.classList.toggle('ds-hidden', hide);
         item.el.classList.toggle('ds-dimmed', v === 'filtered' && settings.dim);
