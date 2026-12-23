@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.1 (2026-12-23)
 
 - "Add next 3 pages" no longer leaves out a result whose only copy on the page is a hidden sponsored one.
 - "Add next 3 pages" stops when Amazon shows other results or Discount Sorter is switched off, and then starts again from zero for the new results.

@@ -1,6 +1,6 @@
 {
   "name": "discount-sorter",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Shows the real % off on Amazon search results, wishlists and product pages.",
   "license": "MIT",
