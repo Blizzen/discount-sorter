@@ -13,7 +13,7 @@
     store: null,
     data: new WeakMap(),
     stale: new Set(), // cards that Amazon changed since they were read
-    items: [], // what the last apply() worked on
+    shown: [], // the cards as the last apply() left them
     slot: null, // the list that apply() last put in order, and that order
     order: null,
     observer: null,
@@ -395,45 +395,47 @@
   function cleanup() {
     if (DS.scan) DS.scan.cancel();
     if (state.strip) state.strip.remove();
-    for (const n of document.querySelectorAll('.ds-badges, .ds-page-tag')) n.remove();
-    for (const n of document.querySelectorAll('.ds-hidden, .ds-dimmed')) {
-      n.classList.remove('ds-hidden', 'ds-dimmed');
-    }
-    const s = slot();
-    if (s) {
+    // Amazon can have taken the list out of the page for a moment.
+    const s = slot() || state.slot;
+    if (state.slot) {
       const cards = cardsOf(s);
       numberCards(s, cards);
       const items = cards.map((c) => ({ el: c, index: Number(c.dataset.dsOrder) }));
       reorder(s, items, 'amazon');
-      state.order = 'amazon';
     }
+    for (const root of s ? [document, s] : [document]) {
+      for (const n of root.querySelectorAll('.ds-badges, .ds-page-tag')) n.remove();
+      for (const n of root.querySelectorAll('.ds-hidden, .ds-dimmed')) {
+        n.classList.remove('ds-hidden', 'ds-dimmed');
+      }
+      for (const n of root.querySelectorAll('[data-ds-order]')) delete n.dataset.dsOrder;
+    }
+    state.slot = null;
+    state.order = null;
+    state.shown = [];
     // Amazon's changes are not seen from here on, so everything is read again when switched on.
     state.data = new WeakMap();
     DS.popover.close(false);
   }
 
   function numberCards(s, cards) {
-    const sorted = state.slot === s && state.order !== 'amazon';
-    DS.order.number(cards, sorted, state.items);
+    // Numbered cards in another list element are a copy of the list that was there.
+    const known = state.slot === s || cards.some((c) => c.dataset.dsOrder);
+    DS.order.number(cards, known && state.order !== 'amazon', state.shown);
     state.slot = s;
   }
 
   function apply() {
-    const s = slot();
-    if (!s) {
-      if (DS.settings.get().enabled) resume();
+    pause();
+    const settings = DS.settings.get();
+    if (!settings.enabled) {
+      // The page is not watched at all; switching on calls apply() again.
+      cleanup();
       return;
     }
-    pause();
-    // While switched off, the page is not watched at all; switching on calls apply() again.
-    let watch = false;
     try {
-      const settings = DS.settings.get();
-      if (!settings.enabled) {
-        cleanup();
-        return;
-      }
-      watch = true;
+      const s = slot();
+      if (!s) return;
       placeStrip(s);
       syncControls();
       const items = [];
@@ -456,11 +458,11 @@
       }
       reorder(s, items, settings.order);
       state.order = settings.order;
-      state.items = items;
+      state.shown = DS.order.shown(cardsOf(s));
       state.stale.clear();
       setStatus(statusText(items, settings));
     } finally {
-      if (watch) resume();
+      resume();
     }
   }
 

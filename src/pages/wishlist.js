@@ -10,7 +10,7 @@
   const state = {
     store: null,
     data: new WeakMap(),
-    items: [], // what the last apply() worked on
+    shown: [], // the items as the last apply() left them
     list: null, // the list that apply() last put in order, and that order
     order: null,
     strip: null,
@@ -147,8 +147,9 @@
   }
 
   function numberItems(ul, lis) {
-    const sorted = state.list === ul && state.order !== 'list';
-    DS.order.number(lis, sorted, state.items);
+    // Numbered items in another list element are a copy of the list that was there.
+    const known = state.list === ul || lis.some((li) => li.dataset.dsOrder);
+    DS.order.number(lis, known && state.order !== 'list', state.shown);
     state.list = ul;
   }
 
@@ -245,37 +246,38 @@
   function cleanup() {
     if (state.controller) state.controller.abort();
     if (state.strip) state.strip.remove();
-    for (const n of document.querySelectorAll('.ds-badges')) n.remove();
-    for (const n of document.querySelectorAll('.ds-hidden')) n.classList.remove('ds-hidden');
-    const ul = list();
-    if (ul) {
+    // Amazon can have taken the list out of the page for a moment.
+    const ul = list() || state.list;
+    if (state.list) {
       const lis = itemsOf(ul);
       numberItems(ul, lis);
       const items = lis.map((li) => ({ el: li, index: Number(li.dataset.dsOrder) }));
       reorder(ul, items, 'list');
-      state.order = 'list';
     }
+    for (const root of ul ? [document, ul] : [document]) {
+      for (const n of root.querySelectorAll('.ds-badges')) n.remove();
+      for (const n of root.querySelectorAll('.ds-hidden')) n.classList.remove('ds-hidden');
+      for (const n of root.querySelectorAll('[data-ds-order]')) delete n.dataset.dsOrder;
+    }
+    state.list = null;
+    state.order = null;
+    state.shown = [];
     // Amazon's changes are not seen from here on, so everything is read again when switched on.
     state.data = new WeakMap();
     DS.popover.close(false);
   }
 
   function apply() {
-    const ul = list();
-    if (!ul) {
-      if (DS.settings.get().enabled) resume();
+    pause();
+    const s = DS.settings.get();
+    if (!s.enabled) {
+      // The page is not watched at all; switching on calls apply() again.
+      cleanup();
       return;
     }
-    pause();
-    // While switched off, the page is not watched at all; switching on calls apply() again.
-    let watch = false;
     try {
-      const s = DS.settings.get();
-      if (!s.enabled) {
-        cleanup();
-        return;
-      }
-      watch = true;
+      const ul = list();
+      if (!ul) return;
       placeStrip(ul);
       state.controls.order.value = s.wishlistOrder;
       state.controls.only.checked = s.wishlistDiscountedOnly;
@@ -291,10 +293,10 @@
       }
       reorder(ul, items, s.wishlistOrder);
       state.order = s.wishlistOrder;
-      state.items = items;
+      state.shown = DS.order.shown(itemsOf(ul));
       setStatus(items);
     } finally {
-      if (watch) resume();
+      resume();
     }
   }
 
@@ -387,9 +389,10 @@
       signin: `Amazon asked you to sign in, so loading stopped. ${total} items loaded.`,
       error: `More items could not be loaded. ${total} items loaded.`,
     };
+    const onCancel = document.activeElement === cancel;
     show(el('p', { role: 'status', className: 'ds-scan-note' }, messages[reason]));
     c.load.disabled = reason === 'done';
-    if (reason !== 'done') c.load.focus();
+    if (onCancel && !c.load.disabled) c.load.focus({ preventScroll: true });
     apply();
   }
 

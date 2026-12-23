@@ -49,28 +49,45 @@
    * Remembers where the page itself put each card, in data-ds-order. As long as the list still
    * is in the page's own order (sorted is false), the page decides, so a card it redraws, inserts
    * or lets the user drag stays there. While the list is sorted, a card that replaces one of the
-   * same product takes its number, and any other new card comes last.
-   * last: the items of the previous pass, { data: { asin }, el, index }.
+   * same product takes its number, and any other new card comes last. When every card is new, the
+   * page either drew the same cards again where they were, or brought a new list in its own order.
+   * last: what shown() returned after the previous pass.
    */
   function number(cards, sorted, last) {
-    if (!sorted) {
+    const fresh = cards.filter((c) => !c.dataset.dsOrder);
+    const sameProducts = () =>
+      cards.length === last.length && cards.every((c, i) => DS.card.asinOf(c) === last[i].asin);
+    if (!sorted || (fresh.length === cards.length && !sameProducts())) {
       cards.forEach((c, i) => (c.dataset.dsOrder = String(i)));
       return;
     }
-    const fresh = cards.filter((c) => !c.dataset.dsOrder);
     if (!fresh.length) return;
-    const gone = new Map();
-    for (const item of last) {
-      if (item.data.asin && !item.el.isConnected) gone.set(item.data.asin, item.index);
-    }
-    let next = Math.max(-1, ...cards.map((c) => Number(c.dataset.dsOrder || -1))) + 1;
-    for (const index of gone.values()) next = Math.max(next, index + 1);
-    for (const c of fresh) {
+    const used = new Set(cards.map((c) => Number(c.dataset.dsOrder || -1)));
+    const gone = last.filter((old) => !used.has(old.index));
+    let next = Math.max(...used, ...gone.map((old) => old.index)) + 1;
+    const take = (c, fits) => {
       const asin = DS.card.asinOf(c);
-      const index = gone.has(asin) ? gone.get(asin) : next++;
-      gone.delete(asin);
-      c.dataset.dsOrder = String(index);
+      const at = gone.findIndex((old) => old.asin === asin && fits(old));
+      if (at >= 0) c.dataset.dsOrder = String(gone.splice(at, 1)[0].index);
+      return at >= 0;
+    };
+    // A product can be there twice, as a sponsored and as a normal result.
+    const others = fresh.filter((c) => {
+      const sponsored = DS.card.isSponsored(c);
+      return !take(c, (old) => DS.card.isSponsored(old.el) === sponsored);
+    });
+    for (const c of others) {
+      if (!take(c, () => true)) c.dataset.dsOrder = String(next++);
     }
+  }
+
+  /** The cards as they are shown now, for number() to compare the next pass with. */
+  function shown(cards) {
+    return cards.map((c) => ({
+      el: c,
+      asin: DS.card.asinOf(c),
+      index: Number(c.dataset.dsOrder),
+    }));
   }
 
   /** Counts for the status line. */
@@ -91,5 +108,5 @@
     return { total, sponsored, filtered, best, readable };
   }
 
-  DS.order = { filtersActive, verdict, sortItems, number, summarize };
+  DS.order = { filtersActive, verdict, sortItems, number, shown, summarize };
 })(globalThis);
