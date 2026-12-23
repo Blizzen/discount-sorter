@@ -5,7 +5,8 @@
   'use strict';
   const DS = (root.DS = root.DS || {});
 
-  const KEY = 'settings';
+  /** Where 1.0 kept all settings in one object. It is only read, never changed. */
+  const OLD_KEY = 'settings';
 
   function extensionApi() {
     if (typeof browser !== 'undefined' && browser.storage) return browser;
@@ -17,40 +18,51 @@
     return typeof GM !== 'undefined' && GM && typeof GM.getValue === 'function' ? GM : null;
   }
 
-  async function readSettings() {
-    const api = extensionApi();
-    if (api) {
-      const got = await api.storage.sync.get(KEY);
-      return (got && got[KEY]) || {};
+  /** The object 1.0 stored, or nothing if it is damaged. The userscript kept it as JSON text. */
+  function oldSettings(value) {
+    try {
+      return typeof value === 'string' ? JSON.parse(value) : value;
+    } catch {
+      return null;
     }
-    const g = gm();
-    if (g) {
-      const raw = await g.getValue(KEY, '{}');
-      try {
-        return typeof raw === 'string' ? JSON.parse(raw) : raw || {};
-      } catch {
-        return {};
-      }
-    }
-    return {};
   }
 
-  async function writeSettings(value) {
+  /** The stored values of these settings. One without a value of its own has the value from 1.0. */
+  async function readSettings(names) {
+    const keys = [...names, OLD_KEY];
     const api = extensionApi();
-    if (api) {
-      await api.storage.sync.set({ [KEY]: value });
-      return;
-    }
     const g = gm();
-    if (g) await g.setValue(KEY, JSON.stringify(value));
+    let stored = {};
+    if (api) {
+      stored = await api.storage.sync.get(keys);
+    } else if (g) {
+      const values = await Promise.all(keys.map((key) => g.getValue(key)));
+      keys.forEach((key, i) => (stored[key] = values[i]));
+    } else {
+      // The extension was updated or removed while the page stayed open.
+      throw new Error('No settings storage');
+    }
+    const settings = { ...oldSettings(stored[OLD_KEY]) };
+    for (const name of names) if (stored[name] !== undefined) settings[name] = stored[name];
+    return settings;
   }
 
-  /** Calls back with the new settings when another tab or the toolbar pop-up changes them. */
+  /** Stores each setting under its own name. */
+  async function writeSettings(settings) {
+    const api = extensionApi();
+    const g = gm();
+    if (api) await api.storage.sync.set(settings);
+    else if (g) {
+      await Promise.all(Object.entries(settings).map(([key, value]) => g.setValue(key, value)));
+    } else throw new Error('No settings storage');
+  }
+
+  /** Calls back when stored settings change, also after this page's own writes. */
   function onSettingsChanged(callback) {
     const api = extensionApi();
     if (!api || !api.storage.onChanged) return;
     api.storage.onChanged.addListener((changes, area) => {
-      if (area === 'sync' && changes[KEY]) callback(changes[KEY].newValue || {});
+      if (area === 'sync') callback();
     });
   }
 
