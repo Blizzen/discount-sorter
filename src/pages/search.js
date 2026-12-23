@@ -12,7 +12,10 @@
   const state = {
     store: null,
     data: new WeakMap(),
-    counter: 0,
+    stale: new Set(), // cards that Amazon changed since they were read
+    items: [], // what the last apply() worked on
+    slot: null, // the list that apply() last put in order, and that order
+    order: null,
     observer: null,
     strip: null,
     controls: {},
@@ -58,15 +61,29 @@
     }));
   }
 
-  function processCard(card, s) {
-    if (!card.dataset.dsOrder) card.dataset.dsOrder = String(state.counter++);
+  /** The facts of a card, read once, and again only when Amazon changes the card. */
+  function entryFor(card) {
     const complete = document.readyState !== 'loading' || !!card.nextElementSibling;
     let entry = state.data.get(card);
-    if (!entry || (!entry.complete && complete)) {
-      entry = { d: DS.card.readSearchCard(card, state.store), complete, compact: null };
-      state.data.set(card, entry);
-    }
-    const row = card.querySelector(':scope .ds-badges');
+    if (entry && (entry.complete || !complete) && !state.stale.has(card)) return entry;
+    const d = DS.card.readSearchCard(card, state.store);
+    const key = JSON.stringify(d);
+    if (entry && entry.key === key) entry.complete = complete;
+    else entry = { d, key, complete, compact: null };
+    state.data.set(card, entry);
+    state.stale.delete(card);
+    return entry;
+  }
+
+  function isSponsored(card) {
+    const entry = state.data.get(card);
+    return entry ? entry.d.sponsored : DS.card.isSponsored(card);
+  }
+
+  function processCard(card, s) {
+    const entry = entryFor(card);
+    if (card.dataset.dsPage && DS.scan) DS.scan.addTag(card);
+    const row = card.querySelector('.ds-badges');
     if (!row || entry.compact !== s.compact) {
       const d = entry.d;
       DS.badge.placeRow(
@@ -96,10 +113,7 @@
     const sorted = DS.order.sortItems(items, order).map((i) => i.el);
     let i = 0;
     const desired = children.map((c) => (moving.has(c) ? sorted[i++] : c));
-    if (desired.every((c, idx) => c === children[idx])) return;
-    const frag = document.createDocumentFragment();
-    for (const c of desired) frag.append(c);
-    s.append(frag);
+    DS.arrange(s, desired);
   }
 
   // Control strip
@@ -144,7 +158,11 @@
       DS.settings.save({ [key]: input.value === '' ? 0 : Number(input.value) });
       apply();
     };
-    input.addEventListener('change', commit);
+    input.addEventListener('change', () => {
+      commit();
+      // Show the number in use, which can differ from the one typed, such as 95 for 200.
+      input.value = DS.settings.get()[key] || '';
+    });
     input.addEventListener('input', DS.debounce(commit, 400));
     state.controls[key] = input;
     return input;
@@ -338,7 +356,7 @@
     c.back.hidden = s.order === 'amazon';
     c.tip.hidden = s.tipSeen;
     const scan = DS.scan && DS.scan.state;
-    if (scan && !scan.running && scan.href && scan.href !== location.href) {
+    if (scan && !scan.running && scan.href && scan.href !== DS.scan.here()) {
       // Amazon showed new results in place: the next scan starts from them.
       c.scan.disabled = false;
       c.scanArea.textContent = '';
@@ -375,17 +393,29 @@
 
   // Remove everything this extension added, for when it is switched off.
   function cleanup() {
+    if (DS.scan) DS.scan.cancel();
     if (state.strip) state.strip.remove();
-    for (const n of document.querySelectorAll('.ds-badges')) n.remove();
+    for (const n of document.querySelectorAll('.ds-badges, .ds-page-tag')) n.remove();
     for (const n of document.querySelectorAll('.ds-hidden, .ds-dimmed')) {
       n.classList.remove('ds-hidden', 'ds-dimmed');
     }
     const s = slot();
     if (s) {
-      const items = cardsOf(s).map((c) => ({ el: c, index: Number(c.dataset.dsOrder || 0) }));
+      const cards = cardsOf(s);
+      numberCards(s, cards);
+      const items = cards.map((c) => ({ el: c, index: Number(c.dataset.dsOrder) }));
       reorder(s, items, 'amazon');
+      state.order = 'amazon';
     }
+    // Amazon's changes are not seen from here on, so everything is read again when switched on.
+    state.data = new WeakMap();
     DS.popover.close(false);
+  }
+
+  function numberCards(s, cards) {
+    const sorted = state.slot === s && state.order !== 'amazon';
+    DS.order.number(cards, sorted, state.items);
+    state.slot = s;
   }
 
   function apply() {
@@ -407,7 +437,9 @@
       placeStrip(s);
       syncControls();
       const items = [];
-      for (const card of cardsOf(s)) {
+      const cards = cardsOf(s);
+      numberCards(s, cards);
+      for (const card of cards) {
         const d = DS.safely(() => processCard(card, settings), null);
         if (d) items.push({ el: card, data: d, index: Number(card.dataset.dsOrder) });
       }
@@ -423,6 +455,9 @@
         child.classList.toggle('ds-hidden', settings.hideSponsored && isPromoWidget(child));
       }
       reorder(s, items, settings.order);
+      state.order = settings.order;
+      state.items = items;
+      state.stale.clear();
       setStatus(statusText(items, settings));
     } finally {
       if (watch) resume();
@@ -431,6 +466,34 @@
 
   // Watching for Amazon's own re-renders
   const schedule = DS.debounce(() => DS.safely(apply), 120);
+
+  // Amazon also changes things inside a card, such as a photo or the price of another color.
+  // The whole page is gone over again only when that changed what the badge shows.
+  const checkStale = DS.debounce(
+    () => {
+      const cards = [...state.stale].filter((c) => c.isConnected);
+      const changed = (card) => {
+        const before = state.data.get(card);
+        const entry = DS.safely(() => entryFor(card), null);
+        return entry !== before || (entry && entry.d.readable && !card.querySelector('.ds-badges'));
+      };
+      if (cards.filter(changed).length) DS.safely(apply);
+      else state.stale.clear();
+    },
+    120,
+    1000,
+  );
+
+  function markStale(records) {
+    let found = false;
+    for (const r of records) {
+      const card = r.target.nodeType === 1 && r.target.closest(DS.card.CARD_SEL);
+      if (!card || !state.data.has(card)) continue;
+      state.stale.add(card);
+      found = true;
+    }
+    return found;
+  }
 
   function relevant(node) {
     if (node.nodeType !== 1 || node.classList.contains('ds-ui')) return false;
@@ -442,6 +505,7 @@
   }
 
   function onMutations(records) {
+    if (markStale(records)) checkStale();
     if (state.strip && !state.strip.isConnected && slot()) {
       schedule();
       return;
@@ -457,7 +521,9 @@
   }
 
   function pause() {
-    if (state.observer) state.observer.disconnect();
+    if (!state.observer) return;
+    markStale(state.observer.takeRecords());
+    state.observer.disconnect();
   }
 
   function resume() {
@@ -489,6 +555,7 @@
     slot,
     cardsOf,
     isPromoWidget,
+    isSponsored,
     reorder,
     PAGER_SEL,
     controls: () => state.controls,
